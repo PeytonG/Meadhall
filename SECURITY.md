@@ -52,8 +52,10 @@ tar 8 is ESM-only and needs Node 22+; electron-builder loads it with `require`, 
 workflows use. Checked with a local Windows installer build (it extracts a `.tar.gz` through tar 8), the real
 desktop tests, unit and smoke tests.
 
-8 moderate findings remain (`minimatch` 9/10 and `glob` 7/13/14, all build-time inside electron-builder). Fixing them
-needs major-version jumps electron-builder doesn't support yet; they are below the CI threshold and never shipped.
+The 8 moderate findings (`minimatch` 9/10 and `glob` 7/13, build time inside electron-builder and `@capacitor/cli`) are
+overridden too: `minimatch` → 11, `glob` → 14, and `@electron/asar` 3 → 4, because asar 3 used glob 7's callback API
+that newer glob dropped. Checked with a packaged Windows build that starts, `cap sync android` and the desktop tests.
+`pnpm audit` reports **no known vulnerabilities**.
 
 ## Last audit (2026-10-22)
 
