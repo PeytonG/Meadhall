@@ -37,6 +37,26 @@ docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --redact
 npm_config_ignore_scripts=true npx @doyensec/electronegativity@1.10.3 -i apps/desktop/electron -e 44.9.3
 ```
 
+## Dependency update (2026-12-07)
+
+The scheduled `pnpm audit --audit-level high` started failing on new advisories in transitive dependencies. Three
+overrides in `pnpm-workspace.yaml` fix them:
+
+| Package | Advisory | Where it comes from | Fix |
+|---|---|---|---|
+| `ws` | High: denial of service (GHSA-37g9-w4hg-h9qr) | arRPC, **shipped in the desktop app** (Rich Presence) | `arrpc>ws` → ^8.23.1 |
+| `cross-spawn` | Critical: command injection on Windows (GHSA-ghv9-86vm-4v8m) | electron-builder (build machine only) | 7.x below 7.1.1 → ^7.1.2 |
+| `tar` | High: several extraction bugs (GHSA-25mm-r35j-6hgm and others) | electron-builder and node-gyp (build machine only) | below 8.0.2 → ^8.1.5 |
+
+tar 8 is ESM-only and needs Node 22+; electron-builder loads it with `require`, which works on the Node 22/24 the
+workflows use. Checked with a local Windows installer build (it extracts a `.tar.gz` through tar 8), the real
+desktop tests, unit and smoke tests.
+
+The 8 moderate findings (`minimatch` 9/10 and `glob` 7/13, build time inside electron-builder and `@capacitor/cli`) are
+overridden too: `minimatch` → 11, `glob` → 14, and `@electron/asar` 3 → 4, because asar 3 used glob 7's callback API
+that newer glob dropped. Checked with a packaged Windows build that starts, `cap sync android` and the desktop tests.
+`pnpm audit` reports **no known vulnerabilities**.
+
 ## Last audit (2026-10-22)
 
 | Check | Result |
