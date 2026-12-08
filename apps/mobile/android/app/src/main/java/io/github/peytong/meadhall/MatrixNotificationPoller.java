@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 
 import androidx.core.app.NotificationCompat;
@@ -42,16 +43,26 @@ final class MatrixNotificationPoller {
         this.context = context;
     }
 
-    /** Returns false when the sign-in no longer works (expired or signed out), so the service can stop. */
+    /** Checks every signed-in account. Returns false when none is left (all signed out), so the service can stop. */
     boolean poll() {
         SyncStore store = SyncStore.load(context);
         if (store == null) {
             return false;
         }
+        for (SyncStore.Account account : store.accounts) {
+            if (!pollAccount(store, account)) {
+                SyncStore.remove(context, account.userId);
+            }
+        }
+        return SyncStore.load(context) != null;
+    }
+
+    /** Returns false when this account's sign-in no longer works (expired or signed out). */
+    private boolean pollAccount(SyncStore store, SyncStore.Account account) {
         try {
-            JSONObject response = get(store, "/_matrix/client/v3/notifications?limit=20");
+            JSONObject response = get(account, "/_matrix/client/v3/notifications?limit=20");
             JSONArray list = response.optJSONArray("notifications");
-            long lastSeen = SyncStore.lastSeen(context);
+            long lastSeen = account.lastSeen;
             long newest = lastSeen;
             if (list != null) {
                 // The server lists newest first; show oldest first.
@@ -62,13 +73,14 @@ final class MatrixNotificationPoller {
                         continue;
                     }
                     newest = Math.max(newest, ts);
+                    // While Meadhall is open it shows notifications itself, for every account.
                     if (!MainActivity.isOnScreen()) {
-                        show(store, item);
+                        show(store, account, item);
                     }
                 }
             }
             if (newest > lastSeen) {
-                SyncStore.setLastSeen(context, newest);
+                SyncStore.setLastSeen(context, account.userId, newest);
             }
             return true;
         } catch (HttpStatusException error) {
@@ -78,13 +90,13 @@ final class MatrixNotificationPoller {
         }
     }
 
-    private void show(SyncStore store, JSONObject item) throws Exception {
+    private void show(SyncStore store, SyncStore.Account account, JSONObject item) throws Exception {
         JSONObject event = item.getJSONObject("event");
         String roomId = item.optString("room_id");
         String type = event.optString("type");
         String sender = event.optString("sender");
-        String senderName = displayName(store, sender);
-        String roomName = roomName(store, roomId);
+        String senderName = displayName(account, sender);
+        String roomName = roomName(account, roomId);
         boolean isCall = type.equals("org.matrix.msc4075.rtc.notification") || type.equals("org.matrix.msc4075.call.notify");
 
         String title = roomName == null || roomName.equals(senderName) ? senderName : senderName + " (" + roomName + ")";
@@ -102,10 +114,15 @@ final class MatrixNotificationPoller {
             text = store.showMessageText && !body.isEmpty() ? body : "New message";
         }
 
-        Intent open = new Intent(context, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        // Tapping opens the conversation at the message (an app link, handled like any meadhall:// link), switching to
+        // the account it was for when that isn't the active one.
+        String eventId = event.optString("event_id", "");
+        String link = "meadhall://room/" + enc(roomId) + (eventId.isEmpty() ? "" : "/" + enc(eventId)) + "?account=" + enc(account.userId);
+        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(link), context, MainActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         open.putExtra("roomId", roomId);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-        PendingIntent tap = PendingIntent.getActivity(context, roomId.hashCode(), open, flags);
+        PendingIntent tap = PendingIntent.getActivity(context, (account.userId + "|" + roomId).hashCode(), open, flags);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, isCall ? CHANNEL_CALLS : CHANNEL_MESSAGES)
                 .setSmallIcon(R.drawable.ic_stat_meadhall)
@@ -116,23 +133,27 @@ final class MatrixNotificationPoller {
                 .setAutoCancel(true)
                 .setCategory(isCall ? NotificationCompat.CATEGORY_CALL : NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(isCall ? NotificationCompat.PRIORITY_MAX : NotificationCompat.PRIORITY_HIGH)
-                .setGroup(roomId);
+                .setGroup(account.userId + "|" + roomId);
+        // With several accounts, say which one it was for.
+        if (store.accounts.size() > 1) {
+            builder.setSubText(account.name);
+        }
         NotificationManagerCompat manager = NotificationManagerCompat.from(context);
         if (manager.areNotificationsEnabled()) {
             try {
-                manager.notify(event.optString("event_id", roomId).hashCode(), builder.build());
+                manager.notify((account.userId + "|" + event.optString("event_id", roomId)).hashCode(), builder.build());
             } catch (SecurityException denied) {
                 // Notification permission withdrawn: nothing to show.
             }
         }
     }
 
-    private String displayName(SyncStore store, String userId) {
+    private String displayName(SyncStore.Account account, String userId) {
         String cached = nameCache.get(userId);
         if (cached != null) return cached;
         String name = userId.startsWith("@") ? userId.substring(1).split(":")[0] : userId;
         try {
-            name = get(store, "/_matrix/client/v3/profile/" + enc(userId) + "/displayname").optString("displayname", name);
+            name = get(account, "/_matrix/client/v3/profile/" + enc(userId) + "/displayname").optString("displayname", name);
         } catch (Exception ignored) {
             // Keep the username.
         }
@@ -140,12 +161,12 @@ final class MatrixNotificationPoller {
         return name;
     }
 
-    private String roomName(SyncStore store, String roomId) {
-        String key = "room:" + roomId;
+    private String roomName(SyncStore.Account account, String roomId) {
+        String key = "room:" + account.userId + "|" + roomId;
         if (nameCache.containsKey(key)) return nameCache.get(key);
         String name = null;
         try {
-            String value = get(store, "/_matrix/client/v3/rooms/" + enc(roomId) + "/state/m.room.name/").optString("name", "");
+            String value = get(account, "/_matrix/client/v3/rooms/" + enc(roomId) + "/state/m.room.name/").optString("name", "");
             name = value.isEmpty() ? null : value;
         } catch (Exception ignored) {
             // DMs usually have no name.
@@ -158,11 +179,11 @@ final class MatrixNotificationPoller {
         return URLEncoder.encode(value, "UTF-8").replace("+", "%20");
     }
 
-    private static JSONObject get(SyncStore store, String path) throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(store.homeserverUrl + path).openConnection();
+    private static JSONObject get(SyncStore.Account account, String path) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(account.homeserverUrl + path).openConnection();
         connection.setConnectTimeout(TIMEOUT_MS);
         connection.setReadTimeout(TIMEOUT_MS);
-        connection.setRequestProperty("Authorization", "Bearer " + store.accessToken);
+        connection.setRequestProperty("Authorization", "Bearer " + account.accessToken);
         try {
             int status = connection.getResponseCode();
             if (status >= 400) {

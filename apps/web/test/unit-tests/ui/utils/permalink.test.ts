@@ -22,6 +22,16 @@ describe("app links", () => {
         expect(parseAppLink("matrix:r/hall:example.org")).toEqual({ room: "#hall:example.org", eventId: null });
     });
 
+    it("reads the account an Android notification was for", () => {
+        expect(parseAppLink("meadhall://room/%21abc%3Aexample.org/%24ev1?account=%40me%3Aexample.org")).toEqual({
+            room: "!abc:example.org",
+            eventId: "$ev1",
+            account: "@me:example.org",
+        });
+        // Anything that isn't a user ID is ignored.
+        expect(parseAppLink("meadhall://room/%21abc%3Aexample.org?account=nobody")).toEqual({ room: "!abc:example.org", eventId: null });
+    });
+
     it("leaves people and other sites to the browser", () => {
         expect(parseAppLink("https://matrix.to/#/@alice:example.org")).toBeNull();
         expect(parseAppLink("https://example.org/#/!abc:example.org")).toBeNull();

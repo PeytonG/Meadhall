@@ -22,6 +22,8 @@ export interface AppLink {
     // A room ID (!...) or alias (#...).
     room: string;
     eventId: string | null;
+    // meadhall:// links from Android notifications say which signed-in account they were for ("?account=@me:hs").
+    account?: string;
 }
 
 // A room ID ("!opaque:server", or "!opaque" from room version 12 on) or an alias ("#name:server").
@@ -48,7 +50,11 @@ function fromParts(parts: string[]): AppLink | null {
 export function parseAppLink(href: string): AppLink | null {
     const value = href.trim();
     if (value.toLowerCase().startsWith("meadhall://room/")) {
-        return fromParts(value.slice("meadhall://room/".length).split(/[?#]/)[0]!.split("/"));
+        const rest = value.slice("meadhall://room/".length);
+        const link = fromParts(rest.split(/[?#]/)[0]!.split("/"));
+        const query = rest.includes("?") ? rest.slice(rest.indexOf("?") + 1).split("#")[0]! : "";
+        const account = new URLSearchParams(query).get("account");
+        return link && account && /^@[^:\s]+:\S+$/.test(account) ? { ...link, account } : link;
     }
     const matrixTo = /^https:\/\/matrix\.to\/#\/(.+)$/i.exec(value);
     if (matrixTo) {

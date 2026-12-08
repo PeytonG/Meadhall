@@ -6,6 +6,12 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -65,7 +71,22 @@ public final class MeadhallSyncPlugin extends Plugin {
             call.reject("homeserverUrl, accessToken and userId are required");
             return;
         }
-        SyncStore.save(getContext(), homeserver.replaceAll("/+$", ""), token, user, Boolean.TRUE.equals(call.getBoolean("showMessageText", true)));
+        // The active account first, then the other signed-in accounts (Meadhall checks them all in the background).
+        List<SyncStore.Account> accounts = new ArrayList<>();
+        accounts.add(new SyncStore.Account(homeserver.replaceAll("/+$", ""), token, user, call.getString("accountName", user), 0));
+        JSArray others = call.getArray("otherAccounts");
+        if (others != null) {
+            for (int index = 0; index < others.length(); index++) {
+                JSONObject other = others.optJSONObject(index);
+                if (other == null) continue;
+                String otherHomeserver = other.optString("homeserverUrl", "");
+                String otherToken = other.optString("accessToken", "");
+                String otherUser = other.optString("userId", "");
+                if (otherHomeserver.isEmpty() || otherToken.isEmpty() || otherUser.isEmpty() || otherUser.equals(user)) continue;
+                accounts.add(new SyncStore.Account(otherHomeserver.replaceAll("/+$", ""), otherToken, otherUser, other.optString("name", otherUser), 0));
+            }
+        }
+        SyncStore.save(getContext(), accounts, Boolean.TRUE.equals(call.getBoolean("showMessageText", true)));
         if (Build.VERSION.SDK_INT >= 33 && getPermissionState("notifications") != PermissionState.GRANTED) {
             requestPermissionForAlias("notifications", call, "afterPermission");
             return;
@@ -87,7 +108,7 @@ public final class MeadhallSyncPlugin extends Plugin {
     public void updateToken(PluginCall call) {
         String token = call.getString("accessToken");
         if (token != null) {
-            SyncStore.updateToken(getContext(), token);
+            SyncStore.updateToken(getContext(), null, token);
         }
         call.resolve();
     }

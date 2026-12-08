@@ -176,3 +176,22 @@ export async function checkOtherAccounts(platform = new WebPlatform()): Promise<
     saveLastSeen(seen);
     return found;
 }
+
+// The other signed-in accounts' sign-ins, for the Android background service (it checks every account while
+// Meadhall is closed). Phone sessions have no refresh tokens (core/platform/android.ts), so their access tokens
+// keep working; accounts that do use refresh tokens are left out, because the service can't renew them.
+export async function otherAccountSignIns(
+    platform = new WebPlatform(),
+): Promise<Array<{ userId: string; homeserverUrl: string; accessToken: string; name: string }>> {
+    const signIns: Array<{ userId: string; homeserverUrl: string; accessToken: string; name: string }> = [];
+    for (const account of await loadVault()) {
+        try {
+            const { access, refresh } = await tokensFor(account, platform);
+            if (!access || refresh) continue;
+            signIns.push({ userId: account.userId, homeserverUrl: account.homeserverUrl, accessToken: access, name: account.displayName || account.userId });
+        } catch {
+            // Its storage can't be read: left out.
+        }
+    }
+    return signIns;
+}
