@@ -8,7 +8,7 @@ onlyBuiltDependencies:
 
 # Security: force patched versions of build-time transitive dependencies (see SECURITY.md).
 overrides:
-  electron-builder-squirrel-windows>app-builder-lib: 26.15.3
+  electron-builder-squirrel-windows>app-builder-lib: 26.18.0
   builder-util-runtime: ">=9.7.0"
   xcode>uuid: ^11.1.1
   # 2026-12 audit: ws DoS (GHSA-37g9-w4hg-h9qr) in arRPC, shipped in the desktop app.

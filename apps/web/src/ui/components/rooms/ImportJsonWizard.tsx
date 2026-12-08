@@ -298,7 +298,6 @@ export function ImportJsonWizard({
                             ref={emojiInputRef}
                             type="file"
                             accept="image/*"
-                            // @ts-expect-error -- webkitdirectory not in standard TS types
                             webkitdirectory=""
                             onChange={handleEmojiFolder}
                             className="room-dialog-input"
