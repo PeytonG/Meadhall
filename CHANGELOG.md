@@ -10,6 +10,9 @@ Versions follow `vX.Y.Z`.
 - **Android: notifications for every account.** With several accounts signed in, the phone now notifies you for all of
   them in the background (not just the one open), labelled with the account's name. Tapping a notification opens that
   conversation at the message, switching to the right account first.
+- **Push to talk in games:** in the desktop app, your push-to-talk key now works while a game or any other app is in
+  front, like Discord (Voice settings → "Also in other apps (games)", on by default). Meadhall only listens for that
+  one key, and only during a call. Not available on Linux with Wayland.
 - **Soundboard cooldown:** after playing a sound in a call, the next one waits 3 seconds (the buttons count down),
   like Discord, so nobody can spam sounds.
 - **Admin panel: act on several users at once.** Settings → Server admin → Users has a tick box on every row and

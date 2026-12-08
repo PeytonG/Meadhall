@@ -613,7 +613,12 @@ first frame. Channel groups are `role="list"`; sign-in mode switch is a tablist.
   the track; doing it on enable ended the just-published track). macOS usage strings, Android CAMERA (optional).
 - **Push to talk** (call settings): key is a `KeyboardEvent.code`; presses are queued; window blur releases;
   letters/digits typed in inputs don't talk. A local-only level meter (separate getUserMedia, nothing sent) shows
-  "Push to talk is on" when you talk without the key. Only while Meadhall is focused (no global hook yet).
+  "Push to talk is on" when you talk without the key. Desktop (v0.5.5): "Also in other apps (games)", default on,
+  watches the key everywhere through `uiohook-napi` (`electron/globalPushToTalk.ts`): the hook runs only during a call
+  with push to talk on, and the main process forwards only the chosen key's down/up (other keys never leave it). While
+  Meadhall is focused its own key events decide (typing in the chat box doesn't talk); blur doesn't release when the
+  hook will report the release. Not on Wayland (says so); macOS asks for Input Monitoring. Prebuilt N-API binaries, so
+  electron-builder's `npmRebuild` is off (it would try to compile libuiohook) and pnpm skips its install script.
 - **Polls** (`ui/polls`): MSC3381 unstable events (Element-compatible) via the js-sdk `Poll` model; Meadhall field
   `io.meadhall.poll` `{anonymous, closes_at}`. Counting: latest vote per person before close, spoiled votes
   dropped, % per voter. The creator's app sends the end event (with a text summary) when time is up
@@ -758,7 +763,7 @@ first frame. Channel groups are `role="list"`; sign-in mode switch is a tablist.
 - iOS needs a first real build (Apple Developer account + Codemagic key) and APNs/Sygnal for notifications; code
   Windows signing via SignPath at v1.0.0 (§7.22), macOS signing; optional push for Android needs a gateway.
 - Switching accounts reloads the page, so it ends a call; keeping calls needs several clients in one page.
-- Push to talk only works while Meadhall is focused (needs a native global key hook for background use).
+- Push to talk in other apps doesn't work on Linux Wayland sessions (no global key access there).
 - No OIDC-native sign-in (Matrix Authentication Service). matrix.org uses MAS: password sign-in works through its
   compatibility layer and Register falls back to its SSO page (checked against matrix.org on 2026-10-23).
 - Soundboard cooldown is 3 s per person (`voice/soundboard/cooldown.ts`, v0.5.5); "talk" permissions are ranked (role and above), not exact sets (§7.6).

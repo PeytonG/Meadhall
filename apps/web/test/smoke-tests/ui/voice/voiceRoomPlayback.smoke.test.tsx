@@ -621,7 +621,21 @@ describe("voice room smoke", () => {
     it("plays soundboard sounds on their own track (one per call), at the soundboard volume", async () => {
         await joinWithSoundboard();
         await pressSound("Duck");
+        // Pressed again straight away: the cooldown holds it back.
         await pressSound("Duck");
+        expect(soundboardPlays).toEqual([{ id: "duck" }]);
+        // After the cooldown it plays again, on the same track.
+        const now = Date.now();
+        const clock = vi.spyOn(Date, "now").mockReturnValue(now + 3_100);
+        try {
+            // The countdown re-reads the clock every 250 ms and re-enables the buttons.
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 300));
+            });
+            await pressSound("Duck");
+        } finally {
+            clock.mockRestore();
+        }
 
         // One soundboard track for the call, not the microphone: listeners can turn it down separately.
         expect(soundboardPlayers).toEqual([{ room: createdRooms[0] }]);

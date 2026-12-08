@@ -92,6 +92,8 @@ export interface AudioSettings {
     // Push to talk: the mic only sends while this key (a KeyboardEvent.code) is held.
     pushToTalk: boolean;
     pushToTalkKey: string;
+    // Desktop app: the key also works while another app (a game) is focused.
+    pushToTalkEverywhere: boolean;
 }
 
 export interface UserLocalSettings {
@@ -152,6 +154,7 @@ export const DEFAULT_USER_SETTINGS: UserLocalSettings = {
         preferredVideoInputId: "default",
         pushToTalk: false,
         pushToTalkKey: "Backquote",
+        pushToTalkEverywhere: true,
         preferredAudioOutputId: "default",
         micTestLoopbackEnabled: false,
         autoGainControlEnabled: true,
@@ -256,6 +259,7 @@ function normalizeSettings(raw: unknown): UserLocalSettings {
         },
         audio: {
             pushToTalk: audio.pushToTalk === true,
+            pushToTalkEverywhere: audio.pushToTalkEverywhere !== false,
             pushToTalkKey:
                 typeof audio.pushToTalkKey === "string" && /^[A-Za-z0-9]{1,32}$/.test(audio.pushToTalkKey) ? audio.pushToTalkKey : "Backquote",
             preferredVideoInputId:

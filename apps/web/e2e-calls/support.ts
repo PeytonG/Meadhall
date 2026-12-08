@@ -54,10 +54,12 @@ test.afterEach(async () => {
     await Promise.all(openContexts.splice(0).map((context) => context.close().catch(() => undefined)));
 });
 
-export async function joinCall(browser: Browser, user: ApiUser, callServer?: string | null): Promise<Page> {
+// `setUp` runs before the app loads (e.g. an init script standing in for the desktop app's bridge).
+export async function joinCall(browser: Browser, user: ApiUser, callServer?: string | null, setUp?: (page: Page) => Promise<void>): Promise<Page> {
     const context = await browser.newContext();
     openContexts.push(context);
     const page = await context.newPage();
+    if (setUp) await setUp(page);
     await enableCalls(page, callServer);
     await signIn(page, user);
     await page.getByTitle("Call Hall").click();

@@ -6,6 +6,10 @@ onlyBuiltDependencies:
   - electron
   - esbuild
 
+# Ships prebuilt N-API binaries for every platform; its install script would only compile libuiohook from source.
+ignoredBuiltDependencies:
+  - uiohook-napi
+
 # Security: force patched versions of build-time transitive dependencies (see SECURITY.md).
 overrides:
   electron-builder-squirrel-windows>app-builder-lib: 26.18.0

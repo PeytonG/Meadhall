@@ -219,8 +219,10 @@ After a sound, the soundboard waits 3 seconds before the next one (it shows "Nex
 greyed out), like Discord, so calls don't get flooded with sounds.
 
 ### How do I use push to talk?
-In a call, open Voice settings (the gear in the call) and turn on push to talk, then choose the key. It only works while
-Meadhall is the focused window.
+In a call, open Voice settings (the gear in the call) and turn on push to talk, then choose the key. In the desktop app
+the key also works while a game or another app is in front ("Also in other apps (games)", on by default; turn it off
+there). Meadhall only listens for that one key, only during a call. It can't on Linux with Wayland, and macOS asks for
+Input Monitoring permission the first time. In a browser it only works while the Meadhall tab is focused.
 
 ### How do I change my voice?
 Settings → Audio → Voice changer. Pick an effect; it applies in calls.

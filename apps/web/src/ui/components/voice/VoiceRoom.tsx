@@ -802,6 +802,8 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
     const [pttHeld, setPttHeld] = useState(false);
     const [pttNotice, setPttNotice] = useState(false);
     const [capturingPttKey, setCapturingPttKey] = useState(false);
+    // Why push to talk can't work in other apps here (Wayland, an unsupported key, ...), or null.
+    const [pttEverywhereProblem, setPttEverywhereProblem] = useState<string | null>(null);
     const [soundboardVersion, setSoundboardVersion] = useState(0);
     // People in the Matrix call other than us (MatrixRTC memberships), whichever call server they're on.
     const [rtcOtherMembers, setRtcOtherMembers] = useState(0);
@@ -2229,7 +2231,26 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
         const onKeyUp = (event: KeyboardEvent): void => {
             if (event.code === key) press(false);
         };
-        const release = (): void => press(false);
+        // Desktop app: the key also works while another app is focused (globalPushToTalk.ts). While Meadhall is
+        // focused its own key events decide (so typing a letter in the chat box doesn't talk).
+        const desktop = window.heorotDesktop;
+        let everywhere = false;
+        let stopEverywhere: (() => void) | undefined;
+        if (audioSettings.pushToTalkEverywhere && desktop?.setGlobalPushToTalk && desktop.onGlobalPushToTalk) {
+            stopEverywhere = desktop.onGlobalPushToTalk((held) => {
+                if (!held || !document.hasFocus()) press(held);
+            });
+            void desktop.setGlobalPushToTalk(key).then((result) => {
+                everywhere = result.ok;
+                setPttEverywhereProblem(result.ok ? null : result.reason);
+            });
+        } else {
+            setPttEverywhereProblem(null);
+        }
+        // Switching to another app lets go of the key, unless it's watched there too (its release will come).
+        const release = (): void => {
+            if (!everywhere) press(false);
+        };
         window.addEventListener("keydown", onKeyDown, true);
         window.addEventListener("keyup", onKeyUp, true);
         window.addEventListener("blur", release);
@@ -2237,11 +2258,15 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
             window.removeEventListener("keydown", onKeyDown, true);
             window.removeEventListener("keyup", onKeyUp, true);
             window.removeEventListener("blur", release);
+            if (stopEverywhere) {
+                stopEverywhere();
+                void desktop?.setGlobalPushToTalk?.(null);
+            }
             pttHeldRef.current = false;
             setPttHeld(false);
             setPttNotice(false);
         };
-    }, [connectedForPtt, audioSettings.pushToTalkKey]);
+    }, [connectedForPtt, audioSettings.pushToTalkKey, audioSettings.pushToTalkEverywhere]);
 
     // "You're talking but push to talk is on": a private level meter on the mic while the key isn't held.
     useEffect(() => {
@@ -3204,10 +3229,24 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
                             >
                                 {capturingPttKey ? "Press a key…" : <>Key: <kbd>{formatPushToTalkKey(audioSettings.pushToTalkKey)}</kbd></>}
                             </button>
-                            <small className="voice-room-ptt-hint">
-                                {audioSettings.pushToTalk
-                                    ? "Your mic only sends while you hold the key (while Meadhall is focused)."
-                                    : "When on, your mic only sends while you hold the key."}
+                            {window.heorotDesktop?.setGlobalPushToTalk ? (
+                                <label className="voice-room-ptt-toggle">
+                                    <input
+                                        type="checkbox"
+                                        checked={audioSettings.pushToTalkEverywhere}
+                                        data-testid="call-ptt-everywhere"
+                                        onChange={(event) => onAudioSettingsChange({ ...audioSettings, pushToTalkEverywhere: event.target.checked })}
+                                    />
+                                    <span>Also in other apps (games)</span>
+                                </label>
+                            ) : null}
+                            <small className="voice-room-ptt-hint" data-testid="call-ptt-hint">
+                                {!audioSettings.pushToTalk
+                                    ? "When on, your mic only sends while you hold the key."
+                                    : pttEverywhereProblem ??
+                                      (window.heorotDesktop?.setGlobalPushToTalk && audioSettings.pushToTalkEverywhere
+                                          ? "Your mic only sends while you hold the key, in Meadhall or any other app."
+                                          : "Your mic only sends while you hold the key (while Meadhall is focused).")}
                             </small>
                         </div>
                         <label className="settings-field">

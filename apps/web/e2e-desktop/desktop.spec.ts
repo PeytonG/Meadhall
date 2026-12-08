@@ -574,3 +574,35 @@ test("a game that closed stops showing even while Steam still says it's running"
         .poll(() => readPresence(bob, deskUser.userId).then((presence) => presence.status_msg ?? ""), { timeout: 40_000 })
         .toBe("");
 });
+
+test("push to talk hears its key pressed in another app, and nothing else", async () => {
+    // The OS sees F13/F14 pressed (synthesized through the same library), as if typed into a game.
+    const { uIOhook, UiohookKey } = createRequire(path.join(desktopDir, "package.json"))("uiohook-napi") as {
+        uIOhook: { keyToggle(key: number, toggle: "down" | "up"): void };
+        UiohookKey: Record<string, number>;
+    };
+    await window.evaluate(() => {
+        const seen: boolean[] = [];
+        Object.assign(window, { __pttSeen: seen });
+        window.heorotDesktop?.onGlobalPushToTalk?.((held) => seen.push(held));
+    });
+    expect(await window.evaluate(() => window.heorotDesktop?.setGlobalPushToTalk?.("F13"))).toEqual({ ok: true });
+    await window.waitForTimeout(300);
+    uIOhook.keyToggle(UiohookKey.F14!, "down");
+    uIOhook.keyToggle(UiohookKey.F14!, "up");
+    uIOhook.keyToggle(UiohookKey.F13!, "down");
+    await window.waitForTimeout(200);
+    uIOhook.keyToggle(UiohookKey.F13!, "up");
+    await expect.poll(() => window.evaluate(() => (window as unknown as { __pttSeen: boolean[] }).__pttSeen)).toEqual([true, false]);
+    // Stopped: presses no longer reach the app. Junk key names are refused.
+    expect(await window.evaluate(() => window.heorotDesktop?.setGlobalPushToTalk?.(null))).toEqual({ ok: true });
+    uIOhook.keyToggle(UiohookKey.F13!, "down");
+    uIOhook.keyToggle(UiohookKey.F13!, "up");
+    await window.waitForTimeout(500);
+    expect(await window.evaluate(() => (window as unknown as { __pttSeen: boolean[] }).__pttSeen)).toEqual([true, false]);
+    expect(await window.evaluate(() => window.heorotDesktop?.setGlobalPushToTalk?.("Mouse4"))).toEqual({
+        ok: false,
+        reason: "That key can't be watched outside Meadhall. Choose another key.",
+    });
+    await window.evaluate(() => window.heorotDesktop?.setGlobalPushToTalk?.(null));
+});
