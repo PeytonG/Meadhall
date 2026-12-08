@@ -155,10 +155,16 @@ function UsersSection({ client, onToast }: ServerAdminTabProps): React.ReactElem
     // The password reset form open under one user (an in-page form: the desktop app has no window.prompt).
     const [resetting, setResetting] = useState<{ userId: string; password: string; logout: boolean } | null>(null);
     const ownUserId = client.getUserId();
+    // Users ticked for a bulk action (never your own account).
+    const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+    const [bulkProgress, setBulkProgress] = useState<string | null>(null);
 
     const reload = useCallback(async (term: string) => {
         try {
-            setUsers((await listUsersFiltered(client, { search: term, limit: 100, ...filters })).users);
+            const next = (await listUsersFiltered(client, { search: term, limit: 100, ...filters })).users;
+            setUsers(next);
+            // Keep only ticks for users still listed.
+            setSelected((current) => new Set(next.map((user) => user.name).filter((name) => current.has(name))));
         } catch (error) {
             onToast({ type: "error", message: `Couldn't load users: ${errorText(error)}` });
         }
@@ -176,6 +182,47 @@ function UsersSection({ client, onToast }: ServerAdminTabProps): React.ReactElem
         } catch (error) {
             onToast({ type: "error", message: errorText(error) });
         }
+    };
+
+    // Like the row actions: never your own account, nothing for deactivated accounts.
+    const selectable = (users ?? []).filter((user) => user.name !== ownUserId && !user.deactivated);
+    const toggleSelected = (userId: string, on: boolean): void =>
+        setSelected((current) => {
+            const next = new Set(current);
+            if (on) next.add(userId);
+            else next.delete(userId);
+            return next;
+        });
+
+    // One action for every ticked user that it applies to; a summary toast says how many worked.
+    const bulk = async (kind: "lock" | "unlock" | "deactivate"): Promise<void> => {
+        const targets = selectable.filter(
+            (user) => selected.has(user.name) && (kind === "deactivate" || user.locked === (kind === "unlock")),
+        );
+        if (targets.length === 0) {
+            onToast({ type: "error", message: `None of the selected users can be ${kind === "deactivate" ? "deactivated" : `${kind}ed`}.` });
+            return;
+        }
+        if (kind === "deactivate" && !window.confirm(`Deactivate ${targets.length} account${targets.length === 1 ? "" : "s"}? They can't sign in again. This can't be undone here.`)) return;
+        let failed = 0;
+        for (const [index, user] of targets.entries()) {
+            setBulkProgress(`Working on ${index + 1} of ${targets.length}…`);
+            try {
+                if (kind === "deactivate") await deactivateUser(client, user.name);
+                else await updateUser(client, user.name, { locked: kind === "lock" });
+            } catch {
+                failed += 1;
+            }
+        }
+        setBulkProgress(null);
+        const done = targets.length - failed;
+        const verb = kind === "deactivate" ? "Deactivated" : kind === "lock" ? "Locked" : "Unlocked";
+        onToast({
+            type: failed ? "error" : "success",
+            message: `${verb} ${done} account${done === 1 ? "" : "s"}.${failed ? ` ${failed} failed.` : ""}`,
+        });
+        setSelected(new Set());
+        await reload(search);
     };
 
     // CSV import: accounts in Synapse-Admin's format; a missing password gets a generated one (listed afterwards).
@@ -302,12 +349,45 @@ function UsersSection({ client, onToast }: ServerAdminTabProps): React.ReactElem
                 Search users
                 <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name or username" />
             </label>
+            <div className="admin-toolbar" data-testid="admin-users-bulk">
+                <label className="settings-toggle">
+                    <input
+                        type="checkbox"
+                        checked={selectable.length > 0 && selectable.every((user) => selected.has(user.name))}
+                        disabled={selectable.length === 0}
+                        onChange={(event) => setSelected(event.target.checked ? new Set(selectable.map((user) => user.name)) : new Set())}
+                    />
+                    Select all
+                </label>
+                <span className="admin-row-meta" aria-live="polite">
+                    {bulkProgress ?? `${selected.size} selected`}
+                </span>
+                <button type="button" className="settings-button settings-button-secondary" disabled={selected.size === 0 || bulkProgress !== null} onClick={() => void bulk("lock")}>
+                    Lock
+                </button>
+                <button type="button" className="settings-button settings-button-secondary" disabled={selected.size === 0 || bulkProgress !== null} onClick={() => void bulk("unlock")}>
+                    Unlock
+                </button>
+                <button type="button" className="settings-button settings-button-danger" disabled={selected.size === 0 || bulkProgress !== null} onClick={() => void bulk("deactivate")}>
+                    Deactivate
+                </button>
+            </div>
             <div className="admin-table" role="table" aria-label="Users">
                 {users === null ? (
                     <p className="settings-tab-description">Loading...</p>
                 ) : (
                     users.map((user) => (
                         <div key={user.name} className={`admin-row${user.deactivated ? " is-deactivated" : ""}`} role="row" data-user-id={user.name}>
+                            {user.name !== ownUserId && !user.deactivated ? (
+                                <label className="settings-toggle admin-row-select">
+                                    <input
+                                        type="checkbox"
+                                        aria-label={`Select ${user.name}`}
+                                        checked={selected.has(user.name)}
+                                        onChange={(event) => toggleSelected(user.name, event.target.checked)}
+                                    />
+                                </label>
+                            ) : null}
                             <Avatar
                                 className="admin-row-avatar"
                                 name={user.displayname ?? user.name}

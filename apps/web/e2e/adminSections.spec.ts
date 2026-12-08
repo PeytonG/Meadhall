@@ -82,3 +82,62 @@ test("admins see rooms, the directory, federation and the overview", async ({ pa
     await openSection(page, "Reported events");
     await expect(page.getByTestId("admin-event-reports")).toBeVisible();
 });
+
+async function whoami(token: string): Promise<string | null> {
+    const response = await fetch(`${SYNAPSE_URL}/_matrix/client/v3/account/whoami`, { headers: { Authorization: `Bearer ${token}` } });
+    return response.ok ? ((await response.json()) as { user_id: string }).user_id : null;
+}
+
+test("admins tick several users to lock, unlock and deactivate them at once, and sign in as one", async ({ page }) => {
+    const admin = await registerAdmin("admin");
+    const tag = `bulk${Date.now().toString(36)}`;
+    const first = await registerUser(`${tag}a`);
+    const second = await registerUser(`${tag}b`);
+    await signIn(page, admin);
+    await page.getByRole("button", { name: "User settings", exact: true }).click();
+    await page.getByRole("button", { name: "Server admin", exact: true }).click();
+
+    const users = page.getByTestId("admin-users");
+    const bulk = page.getByTestId("admin-users-bulk");
+    await users.getByLabel("Search users").fill(tag);
+    await expect(users.locator("[data-user-id]")).toHaveCount(2);
+    await expect(bulk.getByRole("button", { name: "Lock", exact: true })).toBeDisabled();
+
+    // Select all, Lock: neither can sign in. Select all, Unlock: both can again.
+    await bulk.getByLabel("Select all").check();
+    await expect(bulk).toContainText("2 selected");
+    await bulk.getByRole("button", { name: "Lock", exact: true }).click();
+    await expect(page.getByText("Locked 2 accounts.")).toBeVisible();
+    await expect(bulk).toContainText("0 selected");
+    await expect.poll(() => canLogIn(first.username, first.password)).toBe(false);
+    expect(await canLogIn(second.username, second.password)).toBe(false);
+    await expect(users.locator("[data-user-id]").first()).toContainText("Locked");
+    await bulk.getByLabel("Select all").check();
+    await bulk.getByRole("button", { name: "Unlock", exact: true }).click();
+    await expect(page.getByText("Unlocked 2 accounts.")).toBeVisible();
+    await expect.poll(() => canLogIn(first.username, first.password)).toBe(true);
+    expect(await canLogIn(second.username, second.password)).toBe(true);
+
+    // Tick one row and deactivate it (asks first).
+    await users.getByLabel(`Select ${second.userId}`).check();
+    page.once("dialog", (dialog) => void dialog.accept());
+    await bulk.getByRole("button", { name: "Deactivate", exact: true }).click();
+    await expect(page.getByText("Deactivated 1 account.")).toBeVisible();
+    await expect.poll(() => canLogIn(second.username, second.password)).toBe(false);
+    expect(await canLogIn(first.username, first.password)).toBe(true);
+    // Deactivated accounts can't be ticked (no actions on them, as in their row).
+    await expect(users.getByLabel(`Select ${second.userId}`)).toHaveCount(0);
+
+    // Sign in as the other: a token that acts as them.
+    await users.locator(`[data-user-id="${first.userId}"]`).getByRole("button", { name: "Details" }).click();
+    const detail = page.getByTestId("admin-user-detail");
+    await detail.getByRole("button", { name: "Sign-in token" }).click();
+    const form = page.getByTestId("admin-login-as");
+    await expect(form).toContainText("share it with no one");
+    await form.getByLabel("Works for").selectOption("24");
+    await form.getByRole("button", { name: "Make sign-in token" }).click();
+    const token = (await page.getByTestId("admin-login-token").textContent()) ?? "";
+    expect(await whoami(token)).toBe(first.userId);
+    await detail.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByTestId("admin-login-token")).toHaveCount(0);
+});

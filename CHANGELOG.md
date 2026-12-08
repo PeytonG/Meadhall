@@ -4,6 +4,23 @@ What changed in each Meadhall release, written for the people using it. The rele
 for each version tag as that release's notes, so every release needs a section here before it is tagged.
 Versions follow `vX.Y.Z`.
 
+## Unreleased
+
+### New
+- **Android: notifications for every account.** With several accounts signed in, the phone now notifies you for all of
+  them in the background (not just the one open), labelled with the account's name. Tapping a notification opens that
+  conversation at the message, switching to the right account first.
+- **Soundboard cooldown:** after playing a sound in a call, the next one waits 3 seconds (the buttons count down),
+  like Discord, so nobody can spam sounds.
+- **Admin panel: act on several users at once.** Settings → Server admin → Users has a tick box on every row and
+  Select all; lock, unlock or deactivate everyone ticked in one go.
+- **Admin panel: sign in as a user.** A user's page has "Sign-in token", which makes an access token that acts
+  as them for 1 hour, 1 day or 7 days (for checking a problem they report). Treat it like their password.
+
+### Changed
+- Updated matrix-js-sdk to 45, Electron to 45, Vite to 8 and TypeScript to 7. Signing in stays signed in the same way
+  (expired sessions renew themselves), and calls stay compatible with Element Call.
+
 ## v0.5.4 (2026-11-10)
 
 ### New

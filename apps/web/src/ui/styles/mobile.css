@@ -238,6 +238,12 @@ html {
         height: 20px;
     }
 
+    /* The admin Users list's tick box has no text beside it: make the whole tap target the box's. */
+    .admin-row-select {
+        min-width: var(--tap);
+        justify-content: center;
+    }
+
     /* --- Bottom tab bar (replaces the desktop user bar on phones). --- */
     .pane-user-panel {
         padding: 0;

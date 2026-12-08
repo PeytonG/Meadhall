@@ -18,6 +18,7 @@ import {
     formatDate,
     getRateLimit,
     getUser,
+    loginAsUser,
     largestRooms,
     listConnections,
     listDestinationRooms,
@@ -131,6 +132,11 @@ function Pager({ from, total, pageSize, onChange }: { from: number; total: numbe
 
 const yes = (value: boolean): string => (value ? "✓" : "–");
 
+// Quietly does nothing where there is no clipboard (insecure origins), like the Users list's copy.
+async function copy(text: string): Promise<void> {
+    await navigator.clipboard?.writeText(text);
+}
+
 // --- One user, with tabs like Synapse-Admin's user page ---
 
 type UserTab = "user" | "contact" | "sso" | "devices" | "connections" | "media" | "rooms" | "pushers";
@@ -149,6 +155,9 @@ export function UserDetail({ client, onToast, userId, onBack }: AdminProps & { u
     const [tab, setTab] = useState<UserTab>("user");
     const user = useLoad(() => getUser(client, userId), [client, userId]);
     const [notice, setNotice] = useState<string | null>(null);
+    // "Sign-in token": the form (how long the token lasts, in hours), then the token once made.
+    const [impersonate, setImpersonate] = useState<number | null>(null);
+    const [token, setToken] = useState<{ token: string; until: number } | null>(null);
 
     const act = async (action: () => Promise<void>, done: string): Promise<void> => {
         try {
@@ -168,9 +177,14 @@ export function UserDetail({ client, onToast, userId, onBack }: AdminProps & { u
                 </button>
                 <h3>{user.data?.displayname ? `${user.data.displayname} (${userId})` : userId}</h3>
                 <span className="admin-detail-actions">
-                    <button type="button" className="settings-button settings-button-secondary" onClick={() => setNotice("")}>
+                    <button type="button" className="settings-button settings-button-secondary" onClick={() => (setImpersonate(null), setNotice(""))}>
                         Send server notice
                     </button>
+                    {userId !== client.getUserId() ? (
+                        <button type="button" className="settings-button settings-button-secondary" onClick={() => (setNotice(null), setToken(null), setImpersonate(1))}>
+                            Sign-in token
+                        </button>
+                    ) : null}
                     {userId !== client.getUserId() ? (
                         <button
                             type="button"
@@ -206,6 +220,57 @@ export function UserDetail({ client, onToast, userId, onBack }: AdminProps & { u
                         </button>
                     </div>
                 </form>
+            ) : null}
+            {impersonate !== null ? (
+                <form
+                    className="admin-inline-form"
+                    data-testid="admin-login-as"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        const until = Date.now() + impersonate * 3_600_000;
+                        void loginAsUser(client, userId, until)
+                            .then((value) => (setToken({ token: value, until }), setImpersonate(null)))
+                            .catch((error) => onToast({ type: "error", message: errorText(error) }));
+                    }}
+                >
+                    <p className="settings-tab-description">
+                        Makes an access token that acts as {userId} everywhere (messages, settings, rooms) until it expires. Anyone with it is them, so
+                        share it with no one. It has no device: it isn&apos;t listed under their devices and can&apos;t read their encrypted messages.
+                    </p>
+                    <label className="settings-field">
+                        Works for
+                        <select value={impersonate} autoFocus onChange={(event) => setImpersonate(Number(event.target.value))}>
+                            <option value={1}>1 hour</option>
+                            <option value={24}>1 day</option>
+                            <option value={168}>7 days</option>
+                        </select>
+                    </label>
+                    <div className="settings-actions-row">
+                        <button type="submit" className="settings-button">
+                            Make sign-in token
+                        </button>
+                        <button type="button" className="settings-button settings-button-secondary" onClick={() => setImpersonate(null)}>
+                            Cancel
+                        </button>
+                    </div>
+                </form>
+            ) : null}
+            {token ? (
+                <div className="admin-created" role="status">
+                    <span>
+                        Token for <strong>{userId}</strong>, until {new Date(token.until).toLocaleString()}: <code data-testid="admin-login-token">{token.token}</code>
+                    </span>
+                    <button
+                        type="button"
+                        className="settings-button settings-button-secondary"
+                        onClick={() => void copy(token.token).then(() => onToast({ type: "success", message: "Token copied." }))}
+                    >
+                        Copy
+                    </button>
+                    <button type="button" className="settings-button settings-button-secondary" onClick={() => setToken(null)}>
+                        Done
+                    </button>
+                </div>
             ) : null}
             <div className="admin-subtabs" role="tablist" aria-label="User details">
                 {USER_TABS.map((item) => (
