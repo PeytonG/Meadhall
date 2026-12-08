@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { expect, test } from "@playwright/test";
-import { transformWithEsbuild } from "vite";
+import { transformWithOxc } from "vite";
 
 import { downloadMedia, readAccountData, registerUser } from "./support/matrixApi";
 import { signIn } from "./support/ui";
@@ -36,7 +36,7 @@ function wav(seconds: number): Buffer {
 }
 
 test("every built-in sound renders: audible, not clipping, the right length", async ({ page }) => {
-    const { code } = await transformWithEsbuild(fs.readFileSync(source, "utf8"), source, { loader: "ts", format: "esm" });
+    const { code } = await transformWithOxc(fs.readFileSync(source, "utf8"), source, { lang: "ts" });
     await page.setContent("<!doctype html><title>sounds</title>");
     await page.addScriptTag({ content: `${code.replace(/^export /gm, "")}\nwindow.sounds = { BUILTIN_SOUNDS, renderBuiltinSound };` });
     const results = await page.evaluate(async () => {
