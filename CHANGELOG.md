@@ -14,7 +14,7 @@ Versions follow `vX.Y.Z`.
   like Discord, so nobody can spam sounds.
 - **Admin panel: act on several users at once.** Settings → Server admin → Users has a tick box on every row and
   Select all; lock, unlock or deactivate everyone ticked in one go.
-- **Admin panel: sign in as a user.** A user's page has "Sign-in token", which makes an access token that acts
+- **Admin panel: sign in as a user.** A user's page has "Make sign-in token", which makes an access token that acts
   as them for 1 hour, 1 day or 7 days (for checking a problem they report). Treat it like their password.
 
 ### Changed

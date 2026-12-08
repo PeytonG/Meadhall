@@ -182,7 +182,7 @@ export function UserDetail({ client, onToast, userId, onBack }: AdminProps & { u
                     </button>
                     {userId !== client.getUserId() ? (
                         <button type="button" className="settings-button settings-button-secondary" onClick={() => (setNotice(null), setToken(null), setImpersonate(1))}>
-                            Sign-in token
+                            Make sign-in token
                         </button>
                     ) : null}
                     {userId !== client.getUserId() ? (
@@ -247,7 +247,7 @@ export function UserDetail({ client, onToast, userId, onBack }: AdminProps & { u
                     </label>
                     <div className="settings-actions-row">
                         <button type="submit" className="settings-button">
-                            Make sign-in token
+                            Make token
                         </button>
                         <button type="button" className="settings-button settings-button-secondary" onClick={() => setImpersonate(null)}>
                             Cancel

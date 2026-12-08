@@ -382,8 +382,8 @@ Settings → Server admin → Users. Tick the box at the start of each person's 
 press Lock, Unlock or Deactivate. Deactivate asks first. Your own account and deactivated accounts have no tick box.
 
 ### How do I sign in as another user?
-Settings → Server admin → Users → Details next to the person → Sign-in token. Choose how long it works (1 hour,
-1 day or 7 days) and press Make sign-in token, then Copy. The token acts as that person until it expires, so keep it secret. It
+Settings → Server admin → Users → Details next to the person → Make sign-in token. Choose how long it works
+(1 hour, 1 day or 7 days) and press Make token, then Copy. The token acts as that person until it expires, so keep it secret. It
 can't read their encrypted messages and doesn't show in their devices. You can't do this for your own account.
 
 ### Why does another server show in red under Federation?

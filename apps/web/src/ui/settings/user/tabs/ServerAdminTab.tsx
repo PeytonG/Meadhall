@@ -163,12 +163,12 @@ function UsersSection({ client, onToast }: ServerAdminTabProps): React.ReactElem
         try {
             const next = (await listUsersFiltered(client, { search: term, limit: 100, ...filters })).users;
             setUsers(next);
-            // Keep only ticks for users still listed.
-            setSelected((current) => new Set(next.map((user) => user.name).filter((name) => current.has(name))));
+            // Keep only ticks for users still listed and still selectable (deactivated since: dropped).
+            setSelected((current) => new Set(next.filter((user) => user.name !== ownUserId && !user.deactivated && current.has(user.name)).map((user) => user.name)));
         } catch (error) {
             onToast({ type: "error", message: `Couldn't load users: ${errorText(error)}` });
         }
-    }, [client, onToast, filters]);
+    }, [client, onToast, filters, ownUserId]);
     useEffect(() => {
         const timer = window.setTimeout(() => void reload(search), 200);
         return () => window.clearTimeout(timer);

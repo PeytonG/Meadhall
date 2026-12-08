@@ -131,11 +131,11 @@ test("admins tick several users to lock, unlock and deactivate them at once, and
     // Sign in as the other: a token that acts as them.
     await users.locator(`[data-user-id="${first.userId}"]`).getByRole("button", { name: "Details" }).click();
     const detail = page.getByTestId("admin-user-detail");
-    await detail.getByRole("button", { name: "Sign-in token" }).click();
+    await detail.getByRole("button", { name: "Make sign-in token" }).click();
     const form = page.getByTestId("admin-login-as");
     await expect(form).toContainText("share it with no one");
     await form.getByLabel("Works for").selectOption("24");
-    await form.getByRole("button", { name: "Make sign-in token" }).click();
+    await form.getByRole("button", { name: "Make token" }).click();
     const token = (await page.getByTestId("admin-login-token").textContent()) ?? "";
     expect(await whoami(token)).toBe(first.userId);
     await detail.getByRole("button", { name: "Done" }).click();
