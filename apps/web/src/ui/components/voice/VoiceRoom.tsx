@@ -138,6 +138,11 @@ interface VoiceParticipantState {
 }
 
 // A push-to-talk key code as people know it: KeyV -> V, Digit1 -> 1, Backquote -> `.
+// The desktop app can watch the push-to-talk key while another app is focused (both halves of the bridge needed).
+function canPushToTalkEverywhere(): boolean {
+    return Boolean(window.heorotDesktop?.setGlobalPushToTalk && window.heorotDesktop.onGlobalPushToTalk);
+}
+
 export function formatPushToTalkKey(code: string): string {
     const named: Record<string, string> = {
         Backquote: "`",
@@ -2208,6 +2213,7 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
 
     useEffect(() => {
         if (!connectedForPtt) {
+            setPttEverywhereProblem(null);
             return undefined;
         }
         // Turning push to talk on mid-call closes the mic until the key is held.
@@ -2235,12 +2241,15 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
         // focused its own key events decide (so typing a letter in the chat box doesn't talk).
         const desktop = window.heorotDesktop;
         let everywhere = false;
+        let cancelled = false;
         let stopEverywhere: (() => void) | undefined;
         if (audioSettings.pushToTalkEverywhere && desktop?.setGlobalPushToTalk && desktop.onGlobalPushToTalk) {
             stopEverywhere = desktop.onGlobalPushToTalk((held) => {
                 if (!held || !document.hasFocus()) press(held);
             });
             void desktop.setGlobalPushToTalk(key).then((result) => {
+                // A newer key or setting already replaced this one.
+                if (cancelled) return;
                 everywhere = result.ok;
                 setPttEverywhereProblem(result.ok ? null : result.reason);
             });
@@ -2255,6 +2264,7 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
         window.addEventListener("keyup", onKeyUp, true);
         window.addEventListener("blur", release);
         return () => {
+            cancelled = true;
             window.removeEventListener("keydown", onKeyDown, true);
             window.removeEventListener("keyup", onKeyUp, true);
             window.removeEventListener("blur", release);
@@ -3229,7 +3239,7 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
                             >
                                 {capturingPttKey ? "Press a key…" : <>Key: <kbd>{formatPushToTalkKey(audioSettings.pushToTalkKey)}</kbd></>}
                             </button>
-                            {window.heorotDesktop?.setGlobalPushToTalk ? (
+                            {canPushToTalkEverywhere() ? (
                                 <label className="voice-room-ptt-toggle">
                                     <input
                                         type="checkbox"
@@ -3244,7 +3254,7 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
                                 {!audioSettings.pushToTalk
                                     ? "When on, your mic only sends while you hold the key."
                                     : pttEverywhereProblem ??
-                                      (window.heorotDesktop?.setGlobalPushToTalk && audioSettings.pushToTalkEverywhere
+                                      (canPushToTalkEverywhere() && audioSettings.pushToTalkEverywhere
                                           ? "Your mic only sends while you hold the key, in Meadhall or any other app."
                                           : "Your mic only sends while you hold the key (while Meadhall is focused).")}
                             </small>

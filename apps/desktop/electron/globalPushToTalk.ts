@@ -50,7 +50,8 @@ export async function setGlobalPushToTalk(code: string | null, send: (held: bool
         hook = module.uIOhook;
         keys = module.UiohookKey;
     } catch (error) {
-        return { ok: false, reason: `The key listener couldn't load: ${error instanceof Error ? error.message : String(error)}` };
+        console.warn("[push to talk] key listener couldn't load", error);
+        return { ok: false, reason: "Meadhall couldn't watch keys in other apps on this computer. Push to talk works while Meadhall is focused." };
     }
     const keycode = uiohookKeycode(code, keys);
     if (keycode === null) return { ok: false, reason: "That key can't be watched outside Meadhall. Choose another key." };
@@ -70,7 +71,14 @@ export async function setGlobalPushToTalk(code: string | null, send: (held: bool
         return { ok: true };
     } catch (error) {
         stopHook();
-        return { ok: false, reason: `The key listener couldn't start: ${error instanceof Error ? error.message : String(error)}` };
+        console.warn("[push to talk] key listener couldn't start", error);
+        return {
+            ok: false,
+            reason:
+                process.platform === "darwin"
+                    ? "Allow Meadhall in System Settings → Privacy & Security → Input Monitoring, then turn this on again."
+                    : "Meadhall couldn't watch keys in other apps on this computer. Push to talk works while Meadhall is focused.",
+        };
     }
 }
 
