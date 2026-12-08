@@ -8,13 +8,13 @@ export interface EncryptedPickleKey {
 
 // "userId|deviceId" as bytes, each UTF-16 code unit truncated to a byte (Element's format; public/sw.js has the
 // same function and must match). Built without computed-index writes.
-export function getPickleAdditionalData(userId: string, deviceId: string): Uint8Array {
+export function getPickleAdditionalData(userId: string, deviceId: string): Uint8Array<ArrayBuffer> {
     const joined = `${userId}|${deviceId}`;
     return Uint8Array.from({ length: joined.length }, (_, index) => joined.charCodeAt(index));
 }
 
 export async function encryptPickleKey(
-    pickleKey: Uint8Array,
+    pickleKey: Uint8Array<ArrayBuffer>,
     userId: string,
     deviceId: string,
 ): Promise<EncryptedPickleKey | undefined> {

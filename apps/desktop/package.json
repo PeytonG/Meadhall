@@ -35,7 +35,7 @@
     "concurrently": "^10.1.0",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
-    "typescript": "^5.9.3"
+    "typescript": "^7.0.2"
   },
   "dependencies": {
     "arrpc": "3.6.0",

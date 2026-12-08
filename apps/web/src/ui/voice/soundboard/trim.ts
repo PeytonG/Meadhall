@@ -66,7 +66,7 @@ export async function renderClip(buffer: AudioBuffer, start: number, end: number
 }
 
 // 16-bit PCM WAV of mono samples.
-export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array {
+export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array<ArrayBuffer> {
     const bytes = new Uint8Array(44 + samples.length * 2);
     const view = new DataView(bytes.buffer);
     const text = (offset: number, value: string): void => {

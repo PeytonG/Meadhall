@@ -318,7 +318,8 @@ export class NotesSession {
 
     private async sendSnapshot(docId: string): Promise<void> {
         const doc = docId === TREE_DOC ? this.tree : this.noteDoc(docId);
-        const data = Y.encodeStateAsUpdate(doc);
+        // Copied into a plain ArrayBuffer-backed array (Blob and the encryption code need one).
+        const data = new Uint8Array(Y.encodeStateAsUpdate(doc));
         const encrypted = Boolean(await this.client.getCrypto()?.isEncryptionEnabledInRoom(this.room.roomId));
         let content: Record<string, unknown>;
         if (encrypted) {

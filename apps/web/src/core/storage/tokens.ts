@@ -19,7 +19,7 @@ function getLocalStorage(): Storage | undefined {
     return window.localStorage;
 }
 
-async function pickleKeyToAesKey(pickleKey: string): Promise<Uint8Array> {
+async function pickleKeyToAesKey(pickleKey: string): Promise<Uint8Array<ArrayBuffer>> {
     const pickleKeyBuffer = new Uint8Array(pickleKey.length);
 
     for (let index = 0; index < pickleKey.length; index++) {
@@ -34,7 +34,6 @@ async function pickleKeyToAesKey(pickleKey: string): Promise<Uint8Array> {
             {
                 name: "HKDF",
                 hash: "SHA-256",
-                // @ts-expect-error Missing in older TS DOM types.
                 salt: new Uint8Array(32),
                 info: new Uint8Array(0),
             },
