@@ -1,4 +1,4 @@
-import { createClient, decodeBase64, type MatrixClient, type TokenRefreshFunction } from "matrix-js-sdk/src/matrix";
+import { createClient, decodeBase64, type MatrixClient } from "matrix-js-sdk/src/matrix";
 import { logger } from "matrix-js-sdk/src/logger";
 
 import { MatrixClientManager } from "../client/MatrixClientManager";
@@ -18,6 +18,7 @@ import {
 } from "../storage/tokens";
 import type { MatrixClientAssignOpts, MatrixCredentials } from "../types/credentials";
 import { announceAccessTokenRefreshed } from "../auth/accessTokenEvents";
+import { type AccessTokenRefresher, shareRefreshes } from "../auth/legacyTokenRefresh";
 import { wantsRefreshTokens } from "../platform/android";
 
 const LOGOUT_REQUEST_TIMEOUT_MS = 10_000;
@@ -135,8 +136,8 @@ export class SessionLifecycle {
                 undefined;
         }
 
-        const tokenRefreshFunction = this.createTokenRefreshFunction(resolvedCredentials, persistSession);
-        this.clientManager.replaceUsingCreds(resolvedCredentials, tokenRefreshFunction);
+        const tokenRefresher = this.createTokenRefresher(resolvedCredentials, persistSession);
+        this.clientManager.replaceUsingCreds(resolvedCredentials, tokenRefresher);
 
         if (persistSession) {
             await persistCredentials(resolvedCredentials);
@@ -250,10 +251,7 @@ export class SessionLifecycle {
         }
     }
 
-    private createTokenRefreshFunction(
-        credentials: MatrixCredentials,
-        persistSession: boolean,
-    ): TokenRefreshFunction | undefined {
+    private createTokenRefresher(credentials: MatrixCredentials, persistSession: boolean): AccessTokenRefresher | undefined {
         if (!credentials.refreshToken) {
             return undefined;
         }
@@ -263,29 +261,26 @@ export class SessionLifecycle {
             idBaseUrl: credentials.identityServerUrl,
         });
 
-        return async (refreshToken: string) => {
-            const response = await refreshClient.refreshToken(refreshToken);
-            const nextAccessToken = response.access_token;
-            const nextRefreshToken = response.refresh_token || refreshToken;
+        return shareRefreshes(
+            () => credentials.accessToken,
+            async () => {
+                const refreshToken = credentials.refreshToken;
+                if (!refreshToken) throw new Error("No refresh token");
+                const response = await refreshClient.refreshToken(refreshToken);
+                const nextAccessToken = response.access_token;
+                const nextRefreshToken = response.refresh_token || refreshToken;
 
-            credentials.accessToken = nextAccessToken;
-            credentials.refreshToken = nextRefreshToken;
+                credentials.accessToken = nextAccessToken;
+                credentials.refreshToken = nextRefreshToken;
 
-            if (persistSession) {
-                await persistAccessTokenInStorage(nextAccessToken, credentials.pickleKey);
-                await persistRefreshTokenInStorage(nextRefreshToken, credentials.pickleKey);
-            }
-            announceAccessTokenRefreshed(nextAccessToken);
-
-            return {
-                accessToken: nextAccessToken,
-                refreshToken: nextRefreshToken,
-                expiry:
-                    typeof response.expires_in_ms === "number"
-                        ? new Date(Date.now() + response.expires_in_ms)
-                        : undefined,
-            };
-        };
+                if (persistSession) {
+                    await persistAccessTokenInStorage(nextAccessToken, credentials.pickleKey);
+                    await persistRefreshTokenInStorage(nextRefreshToken, credentials.pickleKey);
+                }
+                announceAccessTokenRefreshed(nextAccessToken);
+                return nextAccessToken;
+            },
+        );
     }
     // Clears the active account only: other signed-in accounts (core/storage/accounts.ts) keep their sessions,
     // pickle keys and databases.

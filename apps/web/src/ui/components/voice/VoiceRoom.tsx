@@ -1449,7 +1449,7 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
                     session.off(MatrixRTCSessionEvent.MembershipsChanged, onMembershipsChanged);
                     session.off(MatrixRTCSessionEvent.MembershipManagerError, onMembershipManagerError);
                     if (session.isJoined()) {
-                        void session.leaveRoomSession().catch(() => undefined);
+                        void session.leave().catch(() => undefined);
                     }
                     sessionWorker?.terminate();
                 };

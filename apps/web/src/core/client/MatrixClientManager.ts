@@ -2,7 +2,6 @@ import {
     type ICreateClientOpts,
     type IStartClientOpts,
     type MatrixClient,
-    type TokenRefreshFunction,
     MatrixEvent,
     MemoryStore,
     Method,
@@ -15,6 +14,7 @@ import { createMatrixClient } from "./createMatrixClient";
 import { coreCryptoCallbacks } from "./cryptoCallbacks";
 import { storeNames } from "../storage/accounts";
 import { watchMissedStateEvents } from "../matrix/stateCatchUp";
+import { type AccessTokenRefresher, createRefreshingFetch, registerTokenRefresher } from "../auth/legacyTokenRefresh";
 
 export interface MatrixClientManagerOptions {
     initialSyncLimit?: number;
@@ -50,8 +50,8 @@ export class MatrixClientManager {
         return this.matrixClient;
     }
 
-    public replaceUsingCreds(creds: MatrixCredentials, tokenRefreshFunction?: TokenRefreshFunction): void {
-        this.createClient(creds, tokenRefreshFunction);
+    public replaceUsingCreds(creds: MatrixCredentials, tokenRefresher?: AccessTokenRefresher): void {
+        this.createClient(creds, tokenRefresher);
     }
 
     public unset(): void {
@@ -125,13 +125,15 @@ export class MatrixClientManager {
         await this.safeGet().startClient(opts);
     }
 
-    private createClient(creds: MatrixCredentials, tokenRefreshFunction?: TokenRefreshFunction): void {
+    private createClient(creds: MatrixCredentials, tokenRefresher?: AccessTokenRefresher): void {
         const opts: ICreateClientOpts = {
             baseUrl: creds.homeserverUrl,
             idBaseUrl: creds.identityServerUrl,
             accessToken: creds.accessToken,
-            refreshToken: creds.refreshToken,
-            tokenRefreshFunction,
+            // The refresh token stays out of the SDK: it only refreshes OAuth sessions (core/auth/legacyTokenRefresh.ts).
+            fetchFn: tokenRefresher
+                ? createRefreshingFetch(tokenRefresher, (token) => this.matrixClient?.setAccessToken(token))
+                : undefined,
             userId: creds.userId,
             deviceId: creds.deviceId,
             pickleKey: creds.pickleKey,
@@ -140,6 +142,7 @@ export class MatrixClientManager {
         };
 
         this.matrixClient = createMatrixClient(opts);
+        registerTokenRefresher(this.matrixClient, tokenRefresher);
         this.matrixClient.setGuest(Boolean(creds.guest));
     }
 
