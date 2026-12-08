@@ -4,8 +4,25 @@
 
 import { isAndroidApp } from "../../core/platform/android";
 
+export interface OtherAccountSignIn {
+    userId: string;
+    homeserverUrl: string;
+    accessToken: string;
+    name: string;
+}
+
+interface BackgroundSyncOptions {
+    homeserverUrl: string;
+    accessToken: string;
+    userId: string;
+    accountName?: string;
+    showMessageText: boolean;
+    // The other signed-in accounts: the service checks them too, and a tap switches to the right account.
+    otherAccounts?: OtherAccountSignIn[];
+}
+
 interface MeadhallSyncPlugin {
-    start(options: { homeserverUrl: string; accessToken: string; userId: string; showMessageText: boolean }): Promise<unknown>;
+    start(options: BackgroundSyncOptions): Promise<unknown>;
     updateToken(options: { accessToken: string }): Promise<void>;
     stop(): Promise<void>;
 }
@@ -17,12 +34,7 @@ function plugin(): MeadhallSyncPlugin | undefined {
     return (window as unknown as { Capacitor?: { Plugins?: { MeadhallSync?: MeadhallSyncPlugin } } }).Capacitor?.Plugins?.MeadhallSync;
 }
 
-export async function startAndroidBackgroundSync(options: {
-    homeserverUrl: string;
-    accessToken: string;
-    userId: string;
-    showMessageText: boolean;
-}): Promise<void> {
+export async function startAndroidBackgroundSync(options: BackgroundSyncOptions): Promise<void> {
     await plugin()?.start(options).catch(() => undefined);
 }
 

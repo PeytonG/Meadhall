@@ -26,6 +26,11 @@ test("sounds go out on their own track, even muted, and listeners turn them down
     await alice.getByTitle("Mute microphone").click();
     await alice.getByTestId("soundboard-toggle").click();
     await alice.locator(".soundboard-sound").first().click();
+    // Like Discord, the next sound waits a few seconds: the buttons count down, then work again.
+    await expect(alice.getByTestId("soundboard-cooldown")).toHaveText(/Next sound in [1-3]s/);
+    await expect(alice.locator(".soundboard-sound").first()).toBeDisabled();
+    await expect(alice.locator(".soundboard-sound").first()).toBeEnabled({ timeout: 5_000 });
+    await expect(alice.getByTestId("soundboard-cooldown")).toHaveText("");
     await expect.poll(async () => (await incoming(bob)).some((stream) => stream.source === "soundboard" && stream.live), { timeout: 30_000 }).toBe(true);
 
     // Bob turns other people's soundboards down to 0 in his call settings: sounds silent, Alice's voice untouched.

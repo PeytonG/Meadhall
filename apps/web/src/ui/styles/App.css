@@ -5491,6 +5491,28 @@ img.voice-ctrl-icon {
     color: var(--text-muted);
 }
 
+/* Cooldown between sounds in a call (voice/soundboard/cooldown.ts). */
+.soundboard-sound:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+.soundboard-sound:disabled:hover {
+    border-color: var(--border);
+    background: var(--bg-card);
+}
+
+.soundboard-cooldown {
+    margin: 0;
+    min-height: 1.2em;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.soundboard-cooldown:empty {
+    display: none;
+}
+
 .soundboard-emoji {
     font-size: 18px;
     line-height: 1;

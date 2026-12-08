@@ -55,9 +55,9 @@ interface FakeRtcSession {
     off: (event: string, handler: (...args: unknown[]) => void) => void;
     emit: (event: string, ...args: unknown[]) => void;
     listenerCount: () => number;
-    joinRTCSession: ReturnType<typeof vi.fn>;
+    join: ReturnType<typeof vi.fn>;
     isJoined: ReturnType<typeof vi.fn>;
-    leaveRoomSession: ReturnType<typeof vi.fn>;
+    leave: ReturnType<typeof vi.fn>;
     reemitEncryptionKeys: ReturnType<typeof vi.fn>;
 }
 
@@ -80,11 +80,11 @@ function createRtcSession(memberships: FakeRtcSession["memberships"] = []): Fake
             }
         },
         listenerCount: () => [...handlers.values()].reduce((total, set) => total + set.size, 0),
-        joinRTCSession: vi.fn(() => {
+        join: vi.fn(() => {
             joined = true;
         }),
         isJoined: vi.fn(() => joined),
-        leaveRoomSession: vi.fn(async () => {
+        leave: vi.fn(async () => {
             joined = false;
             return true;
         }),
@@ -621,7 +621,21 @@ describe("voice room smoke", () => {
     it("plays soundboard sounds on their own track (one per call), at the soundboard volume", async () => {
         await joinWithSoundboard();
         await pressSound("Duck");
+        // Pressed again straight away: the cooldown holds it back.
         await pressSound("Duck");
+        expect(soundboardPlays).toEqual([{ id: "duck" }]);
+        // After the cooldown it plays again, on the same track.
+        const now = Date.now();
+        const clock = vi.spyOn(Date, "now").mockReturnValue(now + 3_100);
+        try {
+            // The countdown re-reads the clock every 250 ms and re-enables the buttons.
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 300));
+            });
+            await pressSound("Duck");
+        } finally {
+            clock.mockRestore();
+        }
 
         // One soundboard track for the call, not the microphone: listeners can turn it down separately.
         expect(soundboardPlayers).toEqual([{ room: createdRooms[0] }]);
@@ -714,14 +728,13 @@ describe("voice room smoke", () => {
             );
             expect(createdRooms[0].connectArgs).toEqual(["wss://sfu.example.org", "sfu-jwt"]);
             expect(createdRooms[0].options.e2ee).toBeUndefined();
-            expect(session.joinRTCSession).toHaveBeenCalledWith(
+            expect(session.join).toHaveBeenCalledWith(
                 { userId: "@self:example.org", deviceId: "SELFDEVICE", memberId: "@self:example.org:SELFDEVICE" },
-                [],
-                { ...transport, livekit_alias: roomId },
-                { callIntent: "audio", manageMediaKeys: false, useExperimentalToDeviceTransport: true },
+                [{ ...transport, livekit_alias: roomId }],
+                { callIntent: "audio", manageMediaKeys: false },
             );
             // Voice channels are persistent hangouts: joining never rings or notifies anyone.
-            expect(session.joinRTCSession.mock.calls[0][3]).not.toHaveProperty("notificationType");
+            expect(session.join.mock.calls[0][2]).not.toHaveProperty("notificationType");
         });
 
         it("shows your own profile picture in the call, before your membership has synced", async () => {
@@ -823,7 +836,7 @@ describe("voice room smoke", () => {
             expect(e2ee.worker).toBe(createdWorkers[0]);
             expect(e2ee.keyProvider.keyProviderOptions).toEqual({ ratchetWindowSize: 10, keyringSize: 256 });
             expect(room.setE2EEEnabled).toHaveBeenCalledWith(true);
-            expect(session.joinRTCSession.mock.calls[0][3]).toMatchObject({ manageMediaKeys: true });
+            expect(session.join.mock.calls[0][2]).toMatchObject({ manageMediaKeys: true });
 
             await act(async () => {
                 session.emit("encryption_key_changed", new Uint8Array([1, 2, 3]), 4, {}, "@bob:example.org:BOBDEVICE");
@@ -843,7 +856,7 @@ describe("voice room smoke", () => {
                 await ref.current?.leave();
             });
 
-            expect(session.leaveRoomSession).toHaveBeenCalledTimes(1);
+            expect(session.leave).toHaveBeenCalledTimes(1);
             expect(session.listenerCount()).toBe(0);
             expect(createdWorkers[0].terminate).toHaveBeenCalledTimes(1);
             expect(voiceAdapterMocks.updateVoiceParticipantState).not.toHaveBeenCalled();
@@ -856,7 +869,7 @@ describe("voice room smoke", () => {
             expect(container.textContent).toContain("Your role can't join calls in this channel yet.");
             expect(createdRooms).toHaveLength(0);
             expect(voiceAdapterMocks.fetchSfuCredentials).not.toHaveBeenCalled();
-            expect(session.joinRTCSession).not.toHaveBeenCalled();
+            expect(session.join).not.toHaveBeenCalled();
         });
 
         it("offers admins of older voice channels to let members join calls", async () => {

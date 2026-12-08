@@ -98,6 +98,14 @@ export async function deleteUser(client: MatrixClient, userId: string): Promise<
 }
 
 // Shadow-banned users get "sent" for everything, but nobody else sees what they send.
+// An access token for signing in as someone (Synapse's "login as user"; admins can't use it on themselves). It makes no
+// device, so it isn't listed under their devices, and it stops working at `validUntilMs`.
+export async function loginAsUser(client: MatrixClient, userId: string, validUntilMs: number): Promise<string> {
+    const response = await admin<{ access_token?: string }>(client, Method.Post, `/v1/users/${userPath(userId)}/login`, { body: { valid_until_ms: validUntilMs } });
+    if (!response.access_token) throw new Error("The homeserver didn't return a token.");
+    return response.access_token;
+}
+
 export async function setShadowBanned(client: MatrixClient, userId: string, banned: boolean): Promise<void> {
     await admin(client, banned ? Method.Post : Method.Delete, `/v1/users/${userPath(userId)}/shadow_ban`);
 }

@@ -130,7 +130,7 @@ describe("MatrixRTC voice sessions against Synapse", () => {
             "foci_preferred": [{ ...TRANSPORT, livekit_alias: roomId }],
         });
 
-        await bobSession.leaveRoomSession();
+        await bobSession.leave();
         await waitFor(() => getRtcVoiceParticipants(alice, room(alice, roomId)).count === 0, "bob to leave the call");
     });
 
@@ -170,6 +170,6 @@ describe("MatrixRTC voice sessions against Synapse", () => {
         await waitFor(() => keysAtAlice.some((key) => key.rtcBackendIdentity === bobIdentity), "alice to receive bob's key", 60_000);
         await waitFor(() => keysAtBob.some((key) => key.rtcBackendIdentity === aliceIdentity), "bob to receive alice's key", 60_000);
 
-        await Promise.all([aliceSession.leaveRoomSession(), bobSession.leaveRoomSession()]);
+        await Promise.all([aliceSession.leave(), bobSession.leave()]);
     });
 });

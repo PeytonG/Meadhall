@@ -51,6 +51,9 @@ export interface HeorotDesktopBridge {
     onOverlayState: (listener: (state: unknown) => void) => () => void;
     overlayCommand: (command: unknown) => Promise<void>;
     onOverlayCommand: (listener: (command: unknown) => void) => () => void;
+    // Push to talk while another app is focused: start (key code) or stop (null) watching the key.
+    setGlobalPushToTalk: (code: string | null) => Promise<{ ok: true } | { ok: false; reason: string }>;
+    onGlobalPushToTalk: (listener: (held: boolean) => void) => () => void;
     closeOverlay: () => Promise<void>;
     setOverlayPinned: (pinned: boolean) => Promise<void>;
     toggleOverlay: () => Promise<void>;
@@ -173,6 +176,14 @@ const bridge: HeorotDesktopBridge = {
         ipcRenderer.on("heorot:overlayCommand", handler);
         return () => {
             ipcRenderer.removeListener("heorot:overlayCommand", handler);
+        };
+    },
+    setGlobalPushToTalk: async (code: string | null) => ipcRenderer.invoke("heorot:setGlobalPushToTalk", code),
+    onGlobalPushToTalk: (listener: (held: boolean) => void): (() => void) => {
+        const handler = (_event: unknown, held: unknown): void => listener(held === true);
+        ipcRenderer.on("heorot:globalPushToTalk", handler);
+        return () => {
+            ipcRenderer.removeListener("heorot:globalPushToTalk", handler);
         };
     },
     closeOverlay: async (): Promise<void> => {

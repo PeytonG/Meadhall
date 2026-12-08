@@ -214,9 +214,15 @@ In a call, press Turn camera on. You see a preview of yourself first. Pick the c
 In a call, press Soundboard. Play the built-in sounds or add up to 100 of your own (Settings → Audio → Soundboard),
 trimmed to 8 seconds. Turn other people's soundboards down in Settings → Audio → Other people's soundboards.
 
+### Why can't I play another sound right away?
+After a sound, the soundboard waits 3 seconds before the next one (it shows "Next sound in 3s" and the buttons are
+greyed out), like Discord, so calls don't get flooded with sounds.
+
 ### How do I use push to talk?
-In a call, open Voice settings (the gear in the call) and turn on push to talk, then choose the key. It only works while
-Meadhall is the focused window.
+In a call, open Voice settings (the gear in the call) and turn on push to talk, then choose the key. In the desktop app
+the key also works while a game or another app is in front ("Also in other apps (games)", on by default; turn it off
+there). Meadhall only listens for that one key, only during a call. It can't on Linux with Wayland, and macOS asks for
+Input Monitoring permission the first time. In a browser it only works while the Meadhall tab is focused.
 
 ### How do I change my voice?
 Settings → Audio → Voice changer. Pick an effect; it applies in calls.
@@ -263,6 +269,10 @@ Settings → Profile → Profile style. Choose a gradient or your own colors.
 
 ### How do I turn notifications on or off?
 Settings → Notifications. Per space or channel: right-click it → Notification settings or Mute.
+
+### Do I get notifications for my other accounts?
+Yes. On computers and Android, messages for every signed-in account notify you, even the ones not open. On Android the
+notification shows which account it's for; tapping it switches to that account and opens the conversation.
 
 ### How do I change the notification sound?
 Settings → Notifications → Notification sounds. Pick a sound for Messages, for Mentions and replies to you, and for
@@ -368,6 +378,15 @@ they register).
 Settings → Server admin → Users → Details next to the person → User tab. Locked stops them using the account without
 deleting anything. Deactivated signs them out for good (reactivating needs a new password). Erase user data also removes
 their profile and media.
+
+### How do I lock or deactivate several accounts at once?
+Settings → Server admin → Users. Tick the box at the start of each person's row (or Select all above the list), then
+press Lock, Unlock or Deactivate. Deactivate asks first. Your own account and deactivated accounts have no tick box.
+
+### How do I sign in as another user?
+Settings → Server admin → Users → Details next to the person → Make sign-in token. Choose how long it works
+(1 hour, 1 day or 7 days) and press Make token, then Copy. The token acts as that person until it expires, so keep it secret. It
+can't read their encrypted messages and doesn't show in their devices. You can't do this for your own account.
 
 ### Why does another server show in red under Federation?
 Your homeserver can't reach it and is waiting longer between tries. Press Reconnect to try again now.

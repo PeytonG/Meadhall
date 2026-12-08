@@ -98,6 +98,9 @@ import { WhatsNewDialog } from "./WhatsNewDialog";
 import { LookPicker } from "../settings/user/LookPicker";
 import { APPEARANCE_TYPE, readAccountAppearance, sameAppearance, withAccountAppearance, writeAccountAppearance } from "../settings/user/appearanceSync";
 import { addAccount, setInCallForSwitching, switchAccount, takePendingRoom, useStoredAccounts } from "../accounts/accountSwitching";
+import { loadVault } from "../../core/storage/accounts";
+import { otherAccountSignIns } from "../../core/accounts/otherAccountNotifications";
+import { isAndroidApp } from "../../core/platform/android";
 import { useOtherAccountNotifications } from "../accounts/useOtherAccountNotifications";
 import { useTaskbarBadge } from "../notifications/taskbarBadge";
 import { captureGlobalErrors, logAppError } from "../logs/appLog";
@@ -2762,10 +2765,22 @@ export function AppShell({ client, onLogout }: AppShellProps): React.ReactElemen
             void openAppLink(link);
         };
         document.addEventListener("click", onClick, true);
-        // Links that opened the app: the desktop app (main.ts) and Android (MeadhallSyncPlugin).
+        // Links that opened the app: the desktop app (main.ts) and Android (MeadhallSyncPlugin), including taps on
+        // Android notifications, which name their account: another signed-in account is switched to first. (Only
+        // links from outside may switch accounts, not links clicked in a chat.)
         const fromOutside = (url: string | null | undefined): void => {
             const link = url ? parseAppLink(url) : null;
-            if (link) void openAppLink(link);
+            if (!link) return;
+            const me = client.getUserId();
+            if (link.account && me && link.account !== me && link.room.startsWith("!")) {
+                const account = link.account;
+                void loadVault().then((vault) => {
+                    if (vault.some((stored) => stored.userId === account)) void switchAccount(client, account, link.room);
+                    else void openAppLink({ room: link.room, eventId: link.eventId });
+                });
+                return;
+            }
+            void openAppLink({ room: link.room, eventId: link.eventId });
         };
         const desktop = window.heorotDesktop;
         void desktop?.takePendingLink?.().then(fromOutside).catch(() => undefined);
@@ -2778,7 +2793,7 @@ export function AppShell({ client, onLogout }: AppShellProps): React.ReactElemen
             stopDesktop?.();
             void Promise.resolve(nativeListener).then((handle: { remove?: () => void } | undefined) => handle?.remove?.());
         };
-    }, [openAppLink]);
+    }, [client, openAppLink]);
 
     const openServerSettings = useCallback((tab = "overview"): void => {
         if (!selectedSpaceRoom) {
@@ -2888,12 +2903,17 @@ export function AppShell({ client, onLogout }: AppShellProps): React.ReactElemen
             void stopAndroidBackgroundSync();
             return undefined;
         }
-        void startAndroidBackgroundSync({
-            homeserverUrl: client.getHomeserverUrl(),
-            accessToken,
-            userId,
-            showMessageText: userSettings.notifications.notificationBodyEnabled,
-        });
+        // The other signed-in accounts are checked in the background too (a tap switches to the right one).
+        void (isAndroidApp() ? otherAccountSignIns().catch(() => []) : Promise.resolve([])).then((otherAccounts) =>
+            startAndroidBackgroundSync({
+                homeserverUrl: client.getHomeserverUrl(),
+                accessToken,
+                userId,
+                accountName: client.getUser(userId)?.displayName || userId,
+                showMessageText: userSettings.notifications.notificationBodyEnabled,
+                otherAccounts,
+            }),
+        );
         return onAccessTokenRefreshed((token) => void updateAndroidBackgroundSyncToken(token));
     }, [client, userSettings.notifications.notificationBodyEnabled, userSettings.notifications.notificationsEnabled]);
 

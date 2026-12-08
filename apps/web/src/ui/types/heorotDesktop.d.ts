@@ -54,6 +54,9 @@ export interface HeorotDesktopBridge {
     onOverlayState?: (listener: (state: unknown) => void) => () => void;
     overlayCommand?: (command: unknown) => Promise<void>;
     onOverlayCommand?: (listener: (command: unknown) => void) => () => void;
+    // Push to talk while another app is focused (apps/desktop/electron/globalPushToTalk.ts).
+    setGlobalPushToTalk?: (code: string | null) => Promise<{ ok: true } | { ok: false; reason: string }>;
+    onGlobalPushToTalk?: (listener: (held: boolean) => void) => () => void;
     closeOverlay?: () => Promise<void>;
     setOverlayPinned?: (pinned: boolean) => Promise<void>;
     toggleOverlay?: () => Promise<void>;

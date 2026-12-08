@@ -23,3 +23,7 @@ updates:
     directory: /apps/mobile/android
     schedule:
       interval: monthly
+    # Capacitor 8 uses the Android Gradle Plugin 8.x, which can't run on Gradle 9.
+    ignore:
+      - dependency-name: gradle-wrapper
+        update-types: ["version-update:semver-major"]

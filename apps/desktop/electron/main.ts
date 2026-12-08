@@ -11,6 +11,7 @@ import { stopRichPresence } from "./activity/richPresence";
 import { createTray, destroyTray, getTrayState, hasTray, setTrayState, type TrayState } from "./tray";
 import { checkForUpdates, configureAutoUpdater, downloadAndInstallUpdate, getUpdateStatus, installVersion, isAutoUpdateSupported } from "./updater";
 import { openExternalSafely, readWindowState, writeWindowState } from "./util";
+import { setGlobalPushToTalk, stopHook as stopGlobalPushToTalk } from "./globalPushToTalk";
 import { hideOverlay, overlayCommand, overlayMode, overlayShortcut, overlayState, setOverlayPinned, setOverlayState, setUpOverlay, tearDownOverlay, toggleOverlay } from "./overlay";
 
 const APP_TITLE = "Meadhall";
@@ -554,6 +555,15 @@ function registerIpc(): void {
     handleFromApp("heorot:toggleOverlay", () => toggleOverlay());
     handleFromApp("heorot:getOverlayShortcut", () => overlayShortcut());
 
+    // Push to talk in other apps (globalPushToTalk.ts): only the chosen key's presses come back.
+    handleFromApp("heorot:setGlobalPushToTalk", (event, code: unknown) => {
+        const key = typeof code === "string" && /^[A-Za-z0-9]{1,32}$/.test(code) ? code : null;
+        const sender = event.sender;
+        return setGlobalPushToTalk(key, (held) => {
+            if (!sender.isDestroyed()) sender.send("heorot:globalPushToTalk", held);
+        });
+    });
+
     // "Playing ..." from Steam (the app polls this when sharing activity is on).
     handleFromApp("heorot:getActivity", () => currentActivity());
     handleFromApp("heorot:takePendingLink", () => {
@@ -718,6 +728,7 @@ async function bootstrap(): Promise<void> {
         stopRichPresence();
         destroyTray();
         tearDownOverlay();
+        stopGlobalPushToTalk();
     });
 
     await app.whenReady();

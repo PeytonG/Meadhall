@@ -11,6 +11,7 @@
   ],
   "asar": true,
   "asarUnpack": "**/*.node",
+  "npmRebuild": false,
   "electronFuses": {
     "runAsNode": false,
     "enableCookieEncryption": true,

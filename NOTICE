@@ -47,3 +47,5 @@ Third-party fonts: Pixelify Sans and Silkscreen, SIL Open Font License 1.1.
 File previews use PDF.js (Mozilla, Apache License 2.0) and mammoth (Michael Williamson,
 BSD 2-Clause License), loaded only when a PDF or Word document is opened.
 Shared notes use Yjs (Kevin Jahns, MIT License).
+The desktop app's push to talk in other apps uses uiohook-napi (Alexander Drozdov, MIT License), which
+includes libuiohook (Alexander Barker, GNU LGPL 3.0 or later; its source ships in the package unmodified).

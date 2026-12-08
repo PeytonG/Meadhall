@@ -57,6 +57,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { currentPlatform } from "../../presence/clientStatus";
 import { t, useLanguage } from "../../i18n";
 import { SoundboardPanel, type SoundChoice } from "./SoundboardPanel";
+import { SoundCooldown } from "../../voice/soundboard/cooldown";
 import { ScreenSharePicker } from "./ScreenSharePicker";
 import { mergeCapturePreviews } from "../../voice/capturePreviews";
 import { stageGridStyle } from "../../voice/stageGrid";
@@ -137,6 +138,11 @@ interface VoiceParticipantState {
 }
 
 // A push-to-talk key code as people know it: KeyV -> V, Digit1 -> 1, Backquote -> `.
+// The desktop app can watch the push-to-talk key while another app is focused (both halves of the bridge needed).
+function canPushToTalkEverywhere(): boolean {
+    return Boolean(window.heorotDesktop?.setGlobalPushToTalk && window.heorotDesktop.onGlobalPushToTalk);
+}
+
 export function formatPushToTalkKey(code: string): string {
     const named: Record<string, string> = {
         Backquote: "`",
@@ -801,6 +807,8 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
     const [pttHeld, setPttHeld] = useState(false);
     const [pttNotice, setPttNotice] = useState(false);
     const [capturingPttKey, setCapturingPttKey] = useState(false);
+    // Why push to talk can't work in other apps here (Wayland, an unsupported key, ...), or null.
+    const [pttEverywhereProblem, setPttEverywhereProblem] = useState<string | null>(null);
     const [soundboardVersion, setSoundboardVersion] = useState(0);
     // People in the Matrix call other than us (MatrixRTC memberships), whichever call server they're on.
     const [rtcOtherMembers, setRtcOtherMembers] = useState(0);
@@ -814,6 +822,7 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
     // The soundboard's own audio track, published the first time a sound is played in this call.
     // The soundboard's own track for this call (voice/soundboard/soundboardTrack.ts), created on the first sound.
     const soundboardRef = useRef<SoundboardTrack | null>(null);
+    const soundCooldownRef = useRef(new SoundCooldown());
     // Bumped when the mic gets Meadhall's processor, so the speaking indicator follows the processed (mixed) audio.
     const [micProcessorRevision, setMicProcessorRevision] = useState(0);
     // Per-person soundboard volume (0-100), remembered on this device.
@@ -1449,7 +1458,7 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
                     session.off(MatrixRTCSessionEvent.MembershipsChanged, onMembershipsChanged);
                     session.off(MatrixRTCSessionEvent.MembershipManagerError, onMembershipManagerError);
                     if (session.isJoined()) {
-                        void session.leaveRoomSession().catch(() => undefined);
+                        void session.leave().catch(() => undefined);
                     }
                     sessionWorker?.terminate();
                 };
@@ -2204,6 +2213,7 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
 
     useEffect(() => {
         if (!connectedForPtt) {
+            setPttEverywhereProblem(null);
             return undefined;
         }
         // Turning push to talk on mid-call closes the mic until the key is held.
@@ -2227,19 +2237,46 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
         const onKeyUp = (event: KeyboardEvent): void => {
             if (event.code === key) press(false);
         };
-        const release = (): void => press(false);
+        // Desktop app: the key also works while another app is focused (globalPushToTalk.ts). While Meadhall is
+        // focused its own key events decide (so typing a letter in the chat box doesn't talk).
+        const desktop = window.heorotDesktop;
+        let everywhere = false;
+        let cancelled = false;
+        let stopEverywhere: (() => void) | undefined;
+        if (audioSettings.pushToTalkEverywhere && desktop?.setGlobalPushToTalk && desktop.onGlobalPushToTalk) {
+            stopEverywhere = desktop.onGlobalPushToTalk((held) => {
+                if (!held || !document.hasFocus()) press(held);
+            });
+            void desktop.setGlobalPushToTalk(key).then((result) => {
+                // A newer key or setting already replaced this one.
+                if (cancelled) return;
+                everywhere = result.ok;
+                setPttEverywhereProblem(result.ok ? null : result.reason);
+            });
+        } else {
+            setPttEverywhereProblem(null);
+        }
+        // Switching to another app lets go of the key, unless it's watched there too (its release will come).
+        const release = (): void => {
+            if (!everywhere) press(false);
+        };
         window.addEventListener("keydown", onKeyDown, true);
         window.addEventListener("keyup", onKeyUp, true);
         window.addEventListener("blur", release);
         return () => {
+            cancelled = true;
             window.removeEventListener("keydown", onKeyDown, true);
             window.removeEventListener("keyup", onKeyUp, true);
             window.removeEventListener("blur", release);
+            if (stopEverywhere) {
+                stopEverywhere();
+                void desktop?.setGlobalPushToTalk?.(null);
+            }
             pttHeldRef.current = false;
             setPttHeld(false);
             setPttNotice(false);
         };
-    }, [connectedForPtt, audioSettings.pushToTalkKey]);
+    }, [connectedForPtt, audioSettings.pushToTalkKey, audioSettings.pushToTalkEverywhere]);
 
     // "You're talking but push to talk is on": a private level meter on the mic while the key isn't held.
     useEffect(() => {
@@ -2574,6 +2611,8 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
     const playSoundboardSound = async (choice: SoundChoice): Promise<void> => {
         const room = roomRef.current;
         if (!room) return;
+        // A few seconds between sounds, whichever button or shortcut asked (voice/soundboard/cooldown.ts).
+        if (!soundCooldownRef.current.tryStart()) return;
         if (!soundboardRef.current) {
             soundboardRef.current = new SoundboardTrack(room);
             const localSid = room.localParticipant.sid;
@@ -3200,10 +3239,24 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
                             >
                                 {capturingPttKey ? "Press a key…" : <>Key: <kbd>{formatPushToTalkKey(audioSettings.pushToTalkKey)}</kbd></>}
                             </button>
-                            <small className="voice-room-ptt-hint">
-                                {audioSettings.pushToTalk
-                                    ? "Your mic only sends while you hold the key (while Meadhall is focused)."
-                                    : "When on, your mic only sends while you hold the key."}
+                            {canPushToTalkEverywhere() ? (
+                                <label className="voice-room-ptt-toggle">
+                                    <input
+                                        type="checkbox"
+                                        checked={audioSettings.pushToTalkEverywhere}
+                                        data-testid="call-ptt-everywhere"
+                                        onChange={(event) => onAudioSettingsChange({ ...audioSettings, pushToTalkEverywhere: event.target.checked })}
+                                    />
+                                    <span>Also in other apps (games)</span>
+                                </label>
+                            ) : null}
+                            <small className="voice-room-ptt-hint" data-testid="call-ptt-hint">
+                                {!audioSettings.pushToTalk
+                                    ? "When on, your mic only sends while you hold the key."
+                                    : pttEverywhereProblem ??
+                                      (canPushToTalkEverywhere() && audioSettings.pushToTalkEverywhere
+                                          ? "Your mic only sends while you hold the key, in Meadhall or any other app."
+                                          : "Your mic only sends while you hold the key (while Meadhall is focused).")}
                             </small>
                         </div>
                         <label className="settings-field">
@@ -3448,6 +3501,7 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
                                 key={soundboardVersion}
                                 client={client}
                                 onPlay={playSoundboardSound}
+                                cooldown={soundCooldownRef.current}
                                 onClose={() => setSoundboardOpen(false)}
                                 volume={audioSettings.soundboardVolume}
                                 onVolumeChange={(soundboardVolume) => onAudioSettingsChange({ ...audioSettings, soundboardVolume })}

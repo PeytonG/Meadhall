@@ -12,7 +12,7 @@ import {
     type RemoteTrackPublication,
 } from "livekit-client";
 import type { MatrixClient } from "matrix-js-sdk/src/matrix";
-import type { LivekitTransportConfig } from "matrix-js-sdk/src/matrixrtc";
+import type { LivekitTransportConfig } from "../../../core/voice/matrixRtc";
 
 import { fetchSfuCredentials, type MatrixRtcKeyProvider } from "../../adapters/voiceAdapter";
 import { createLiveKitE2EEWorker } from "../../voice/e2eeWorker";

@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Calls across homeservers: join the call server of whoever has been in the call longest (MSC4143 oldest_membership).
+// Calls across homeservers: join the call server of whoever has been in the call longest (oldest membership).
 import { describe, expect, it } from "vitest";
 import type { MatrixClient, Room } from "matrix-js-sdk/src/matrix";
 
 import { activeCallTransport } from "../../../src/core/voice/matrixRtc";
 
 function clientWith(oldest: { sender: string; transport: unknown } | undefined): MatrixClient {
-    const membership = oldest ? { sender: oldest.sender, getTransport: () => oldest.transport } : undefined;
+    // A newer membership from someone else comes first in the list: the oldest is picked by creation time.
+    const memberships = oldest
+        ? [
+              { sender: "@new:else.org", createdTs: () => 2_000, getTransport: () => ({ type: "livekit", livekit_service_url: "https://rtc.else.org" }) },
+              { sender: oldest.sender, createdTs: () => 1_000, getTransport: () => oldest.transport },
+          ]
+        : [];
     return {
         getUserId: () => "@me:here.org",
-        matrixRTC: { getRoomSession: () => ({ getOldestMembership: () => membership }) },
+        matrixRTC: { getRoomSession: () => ({ memberships }) },
     } as unknown as MatrixClient;
 }
 

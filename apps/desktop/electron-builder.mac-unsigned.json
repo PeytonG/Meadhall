@@ -3,6 +3,7 @@
   "productName": "Meadhall",
   "asar": true,
   "asarUnpack": "**/*.node",
+  "npmRebuild": false,
   "directories": {
     "output": "dist-electron"
   },

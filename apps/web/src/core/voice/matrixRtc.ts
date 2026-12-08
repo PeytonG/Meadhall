@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { BaseKeyProvider, createKeyMaterialFromBuffer } from "livekit-client";
 import { MatrixEvent, Method, type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
-import {
-    isLivekitTransportConfig,
-    type CallMembership,
-    type LivekitTransport,
-    type LivekitTransportConfig,
-    type MatrixRTCSession,
-} from "matrix-js-sdk/src/matrixrtc";
+import { isLivekitTransport, type CallMembership, type LivekitTransport, type MatrixRTCSession } from "matrix-js-sdk/src/matrixrtc";
+
+// A LiveKit call server: `{ type: "livekit", livekit_service_url }` (matrix-js-sdk 44+ dropped the separate
+// "transport config" type).
+export type LivekitTransportConfig = LivekitTransport;
 
 import type { CoreConfig } from "../config/configTypes";
 import type { VoiceParticipantsResponse } from "./voiceService";
@@ -40,7 +38,7 @@ function pickLiveKitTransport(candidates: unknown): LivekitTransportConfig | nul
         return null;
     }
     for (const candidate of candidates) {
-        if (isLivekitTransportConfig(candidate) && isAllowedServiceUrl(candidate.livekit_service_url)) {
+        if (isLivekitTransport(candidate) && isAllowedServiceUrl(candidate.livekit_service_url)) {
             return { type: "livekit", livekit_service_url: candidate.livekit_service_url.replace(/\/+$/, "") };
         }
     }
@@ -95,14 +93,16 @@ export function discoverLiveKitTransport(
     return promise;
 }
 
-// Calls across homeservers (MSC4143 "oldest_membership", what Element Call does): everyone connects to the call
-// server (SFU) of whoever has been in the call longest, so people from different homeservers end up in the same
-// LiveKit room. Returns that transport when it isn't ours to pick (someone else is already in the call), else null.
+// Calls across homeservers: we join the call server (SFU) of whoever has been in the call longest when it lets us
+// talk, so most people share one LiveKit room (older Element Call and Meadhall versions pick it the same way); other
+// call servers in the call are listened to separately (ui/components/voice/listenerRooms.ts). Returns that transport
+// when it isn't ours to pick (someone else is already in the call), else null.
 export function activeCallTransport(client: MatrixClient, room: Room): LivekitTransportConfig | null {
     try {
-        const oldest = client.matrixRTC?.getRoomSession(room)?.getOldestMembership?.();
+        const memberships = client.matrixRTC?.getRoomSession(room)?.memberships ?? [];
+        const oldest = [...memberships].sort((a, b) => a.createdTs() - b.createdTs())[0];
         if (!oldest || oldest.sender === client.getUserId()) return null;
-        const transport = oldest.getTransport?.(oldest) as { type?: unknown; livekit_service_url?: unknown } | undefined;
+        const transport = oldest.getTransport() as { type?: unknown; livekit_service_url?: unknown } | undefined;
         return pickLiveKitTransport(transport ? [transport] : []);
     } catch {
         // No session (yet), or an older SDK shape: pick our own call server.
@@ -114,12 +114,16 @@ export function clearLiveKitTransportCache(client: MatrixClient): void {
     discoveryCache.delete(client);
 }
 
-export function toLivekitTransport(transport: LivekitTransportConfig, roomId: string): LivekitTransport {
+// The transport as published in our membership: older Element Call versions read the LiveKit room name from
+// `livekit_alias`, so it stays in.
+export function toLivekitTransport(transport: LivekitTransportConfig, roomId: string): LivekitTransport & { livekit_alias: string } {
     return { ...transport, livekit_alias: roomId };
 }
 
+
 // Sends the same membership Element Call does in its default (Compatibility) mode: a session state event naming
-// our transport, with the @user:server:DEVICE identity that /sfu/get assigns.
+// our transport (multi-SFU), with the @user:server:DEVICE identity that /sfu/get assigns. Media keys go over
+// to-device messages (the only way since matrix-js-sdk 45, and what Element Call uses).
 export function joinMatrixRtcSession(
     client: MatrixClient,
     session: MatrixRTCSession,
@@ -129,14 +133,12 @@ export function joinMatrixRtcSession(
 ): void {
     const userId = client.getSafeUserId();
     const deviceId = client.getDeviceId() ?? "";
-    session.joinRTCSession({ userId, deviceId, memberId: `${userId}:${deviceId}` }, [], toLivekitTransport(transport, roomId), {
+    session.join({ userId, deviceId, memberId: `${userId}:${deviceId}` }, [toLivekitTransport(transport, roomId)], {
         callIntent: "audio",
         manageMediaKeys: options.manageMediaKeys,
         // DM calls ring the other person ("ring"); group calls notify ("notification"). Voice channels stay quiet,
         // like Discord. The SDK sends it only when we are the first in the call.
         ...(options.announce ? { notificationType: options.announce } : {}),
-        // Required: current Element Call only exchanges media keys over to-device messages.
-        useExperimentalToDeviceTransport: true,
     });
     session.reemitEncryptionKeys();
 }

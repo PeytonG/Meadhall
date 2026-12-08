@@ -9,8 +9,8 @@
 | **Owner** | PeytonG |
 | **Upstream** | Fork of [Vitosicz/Heorot](https://github.com/Vitosicz/Heorot) (git remote `upstream`) |
 | **License** | AGPL-3.0 (inherited from Heorot and Element; cannot be changed) |
-| **Latest release** | `v0.3.2` (2026-10-23; first release `v0.1.0`) |
-| **Last updated** | 2026-10-23 |
+| **Latest release** | `v0.5.4` (2026-11-10; first release `v0.1.0`); `v0.5.5` in progress on `release/v0.5.5` |
+| **Last updated** | 2026-12-07 |
 
 > **Upkeep rule (from the owner):** update this file after every few completed tasks, before context runs low, and
 > whenever a non-obvious decision is made. Keep it professional. Commit it with the work it describes.
@@ -361,7 +361,9 @@ its own sync and Rust crypto databases via a store prefix (`mx_store_prefix`; th
 names, so no migration). `SessionLifecycle.clearStorage` clears only the active account (it used to clear whole
 tables, which would wipe other accounts' keys). Inactive accounts are polled every minute via `/notifications` with
 their own tokens (refreshed when they expire), like the Android service; clicking one switches and opens the room.
-Not yet: Android's `SyncService` only covers the active account.
+Android's `SyncService` covers every account since v0.5.5: the app passes the others (`otherAccountSignIns`, no
+refresh tokens) and `SyncStore` keeps a JSON list; a notification's link is
+`meadhall://room/<room>/<event>?account=<user>`, and a link from outside for another vault account switches to it.
 
 ### 7.13 Voice changer and soundboard
 - 29 effects (v0.4.0 added 10, `e2e/voiceEffects.spec.ts` checks all) built from standard Web Audio nodes (pitch-shift delay lines, vibrato, multi-tap echoes, filters,
@@ -373,7 +375,7 @@ Not yet: Android's `SyncService` only covers the active account.
   `voice/soundboard/soundboardTrack.ts`, track name `meadhall-soundboard`, published once, unmuted while a sound
   plays and muted 600 ms after, `dtx: false`), so listeners can turn other people's sounds down (all, or per person)
   without their voice: owner's v0.4.0 request. (v0.3.2 mixed sounds into the mic; v0.3.1's separate track was
-  reported as "publishing silence" because it stayed unmuted.) Plays even with the mic muted. No cooldown yet.
+  reported as "publishing silence" because it stayed unmuted.) Plays even with the mic muted. 3 s cooldown between sounds (v0.5.5).
 - Sounds are trimmed before upload (`voice/soundboard/trim.ts`, `SoundTrimmer`): 0.2-8 s chosen on a waveform,
   re-encoded as mono 24 kHz WAV (keeps files small).
 - Calls auto-leave after 5 minutes alone (`voice/aloneInCall.ts`), counting MatrixRTC memberships too: people on another
@@ -611,7 +613,12 @@ first frame. Channel groups are `role="list"`; sign-in mode switch is a tablist.
   the track; doing it on enable ended the just-published track). macOS usage strings, Android CAMERA (optional).
 - **Push to talk** (call settings): key is a `KeyboardEvent.code`; presses are queued; window blur releases;
   letters/digits typed in inputs don't talk. A local-only level meter (separate getUserMedia, nothing sent) shows
-  "Push to talk is on" when you talk without the key. Only while Meadhall is focused (no global hook yet).
+  "Push to talk is on" when you talk without the key. Desktop (v0.5.5): "Also in other apps (games)", default on,
+  watches the key everywhere through `uiohook-napi` (`electron/globalPushToTalk.ts`): the hook runs only during a call
+  with push to talk on, and the main process forwards only the chosen key's down/up (other keys never leave it). While
+  Meadhall is focused its own key events decide (typing in the chat box doesn't talk); blur doesn't release when the
+  hook will report the release. Not on Wayland (says so); macOS asks for Input Monitoring. Prebuilt N-API binaries, so
+  electron-builder's `npmRebuild` is off (it would try to compile libuiohook) and pnpm skips its install script.
 - **Polls** (`ui/polls`): MSC3381 unstable events (Element-compatible) via the js-sdk `Poll` model; Meadhall field
   `io.meadhall.poll` `{anonymous, closes_at}`. Counting: latest vote per person before close, spoiled votes
   dropped, % per voter. The creator's app sends the end event (with a text summary) when time is up
@@ -756,12 +763,10 @@ first frame. Channel groups are `role="list"`; sign-in mode switch is a tablist.
 - iOS needs a first real build (Apple Developer account + Codemagic key) and APNs/Sygnal for notifications; code
   Windows signing via SignPath at v1.0.0 (§7.22), macOS signing; optional push for Android needs a gateway.
 - Switching accounts reloads the page, so it ends a call; keeping calls needs several clients in one page.
-- Push to talk only works while Meadhall is focused (needs a native global key hook for background use).
-- Notification taps on Android open the app but not yet the specific conversation (the intent carries `roomId`).
-- Android's background service only covers the active account (§7.12).
+- Push to talk in other apps doesn't work on Linux Wayland sessions (no global key access there).
 - No OIDC-native sign-in (Matrix Authentication Service). matrix.org uses MAS: password sign-in works through its
   compatibility layer and Register falls back to its SSO page (checked against matrix.org on 2026-10-23).
-- Soundboard has no cooldown; "talk" permissions are ranked (role and above), not exact sets (§7.6).
+- Soundboard cooldown is 3 s per person (`voice/soundboard/cooldown.ts`, v0.5.5); "talk" permissions are ranked (role and above), not exact sets (§7.6).
 - **Next update (owner request, 2026-11-01): pan zoomed images.** In the image viewer (`Timeline.tsx` lightbox,
   `.timeline-lightbox-image.is-zoomed`), a zoomed-in picture can't be moved: you have to zoom out and back in. Add
   drag-to-pan with the mouse and one finger, pinch-zoom on touch, and keep a click/tap without dragging toggling the
@@ -913,7 +918,7 @@ as references; what they showed is described in each row.
 | 12 | **Help button with categorized help** | A ? button in the top bar opening a searchable help center: Getting started, Spaces & channels, Messages, Calls & screen share, Profile & status, Friends, Notifications, Moderation & bots, Privacy & encryption, Settings & looks, Troubleshooting. Content from one source that also feeds #13 | ✅ `ui/help/HelpDialog.tsx` |
 | 13 | **"Where everything is" doc for a weak LLM** | `docs/help/` plain, exhaustive guide: one topic per section, exact paths ("Settings → Appearance → Shapes") on desktop and phone, short sentences a very small model can quote. Update it with every UI change (add to §4 working agreements) | ✅ `docs/help/meadhall-help.md` |
 | 16 | **Calls across homeservers (multi-SFU) must work** | Owner expects this already works; it doesn't fully (§10 first bullet): we only connect to our own SFU, so people whose membership names another homeserver's SFU (`foci_preferred`/transport) aren't heard by us. Do: for each remote transport in call memberships, get a token via that focus's `/get_token` (or `/sfu/get` with an OpenID token) and open an extra subscribe-only LiveKit connection; merge tracks into the call UI. Test with two Synapse + two LiveKit + two lk-jwt-service locally, and against Element Call | ✅ oldest-membership SFU (`activeCallTransport`); not yet tested with two real homeservers |
-| 17 | **Homeserver admin panel = Synapse-Admin parity, plus extras** | Owner's Synapse-Admin screenshots. Sections: **Users** (search; Show guests / deactivated / locked toggles; columns avatar, ID, display name, guest, admin, deactivated, locked, erased, created; bulk select; Create, Export CSV, CSV import; paging) → user page with tabs **User** (display name, password reset "logs out all sessions", user type, Server Administrator, Locked, Deactivated (needs password to reactivate), Erased, created; Save, Delete), **Email/Phone** (threepids), **SSO** (external IDs), **Devices** (list, delete), **Connections** (whois IPs/user agents), **Media** (list, delete), **Rooms** (joined rooms), **Pushers**; header actions Send server notice, Erase user data. **Rooms**, **Users' media** (usage stats), **Reported events**, **Room directory**, **Federation** (destinations: failure ts, last retry, retry interval, last successful stream; failing rows red; Reconnect; destination page Status + Rooms tabs; Export), **Registration tokens**. Extras worth adding: server version/health, purge history, block room, shadow-ban, rate-limit overrides, background updates, event reports resolve | ✅ `core/admin/synapseAdminMore.ts`, `ui/settings/user/admin/AdminSections.tsx`, `e2e/adminSections.spec.ts`. Not done: bulk select, login-as-user |
+| 17 | **Homeserver admin panel = Synapse-Admin parity, plus extras** | Owner's Synapse-Admin screenshots. Sections: **Users** (search; Show guests / deactivated / locked toggles; columns avatar, ID, display name, guest, admin, deactivated, locked, erased, created; bulk select; Create, Export CSV, CSV import; paging) → user page with tabs **User** (display name, password reset "logs out all sessions", user type, Server Administrator, Locked, Deactivated (needs password to reactivate), Erased, created; Save, Delete), **Email/Phone** (threepids), **SSO** (external IDs), **Devices** (list, delete), **Connections** (whois IPs/user agents), **Media** (list, delete), **Rooms** (joined rooms), **Pushers**; header actions Send server notice, Erase user data. **Rooms**, **Users' media** (usage stats), **Reported events**, **Room directory**, **Federation** (destinations: failure ts, last retry, retry interval, last successful stream; failing rows red; Reconnect; destination page Status + Rooms tabs; Export), **Registration tokens**. Extras worth adding: server version/health, purge history, block room, shadow-ban, rate-limit overrides, background updates, event reports resolve | ✅ `core/admin/synapseAdminMore.ts`, `ui/settings/user/admin/AdminSections.tsx`, `e2e/adminSections.spec.ts`. v0.5.5: bulk select (lock/unlock/deactivate) and login-as-user (token only, no device) |
 | 14 | **Later, not v0.5.1: local help LLM** | Optional toggle to download and run a small local model that answers from #13. Plan only (model size, runtime such as WebGPU or llama.cpp, fully local) | later |
 | 15 | **Game overlay (Shift+`)** | Like Discord's overlay: hotkey shows over the game a call bar (mic, headset, camera, share, soundboard, effects, disconnect), voice members with speaking rings, recent messages/notifications, pinnable movable widgets for video tiles and screen shares; Esc closes. Desktop only. Transparent always-on-top Electron window works over windowed/borderless games; exclusive fullscreen would need DLL injection, which we won't do (anti-cheat bans). Tell the owner the limits | ✅ `apps/desktop/electron/overlay.ts`, `ui/overlay/` (checked in the real dev app); no draggable widgets or video tiles yet |
 
