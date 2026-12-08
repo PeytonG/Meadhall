@@ -57,6 +57,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { currentPlatform } from "../../presence/clientStatus";
 import { t, useLanguage } from "../../i18n";
 import { SoundboardPanel, type SoundChoice } from "./SoundboardPanel";
+import { SoundCooldown } from "../../voice/soundboard/cooldown";
 import { ScreenSharePicker } from "./ScreenSharePicker";
 import { mergeCapturePreviews } from "../../voice/capturePreviews";
 import { stageGridStyle } from "../../voice/stageGrid";
@@ -814,6 +815,7 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
     // The soundboard's own audio track, published the first time a sound is played in this call.
     // The soundboard's own track for this call (voice/soundboard/soundboardTrack.ts), created on the first sound.
     const soundboardRef = useRef<SoundboardTrack | null>(null);
+    const soundCooldownRef = useRef(new SoundCooldown());
     // Bumped when the mic gets Meadhall's processor, so the speaking indicator follows the processed (mixed) audio.
     const [micProcessorRevision, setMicProcessorRevision] = useState(0);
     // Per-person soundboard volume (0-100), remembered on this device.
@@ -2574,6 +2576,8 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
     const playSoundboardSound = async (choice: SoundChoice): Promise<void> => {
         const room = roomRef.current;
         if (!room) return;
+        // A few seconds between sounds, whichever button or shortcut asked (voice/soundboard/cooldown.ts).
+        if (!soundCooldownRef.current.tryStart()) return;
         if (!soundboardRef.current) {
             soundboardRef.current = new SoundboardTrack(room);
             const localSid = room.localParticipant.sid;
@@ -3448,6 +3452,7 @@ export const VoiceRoom = React.forwardRef<VoiceRoomHandle, VoiceRoomProps>(funct
                                 key={soundboardVersion}
                                 client={client}
                                 onPlay={playSoundboardSound}
+                                cooldown={soundCooldownRef.current}
                                 onClose={() => setSoundboardOpen(false)}
                                 volume={audioSettings.soundboardVolume}
                                 onVolumeChange={(soundboardVolume) => onAudioSettingsChange({ ...audioSettings, soundboardVolume })}

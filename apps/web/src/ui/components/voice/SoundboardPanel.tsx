@@ -14,6 +14,7 @@ import {
     type CustomSound,
 } from "../../voice/soundboard/soundboard";
 import { decodeSoundFile, initialSelection, trimToWav } from "../../voice/soundboard/trim";
+import { type SoundCooldown, useCooldownSeconds } from "../../voice/soundboard/cooldown";
 import { PixelIcon } from "../PixelIcon";
 import { SoundTrimmer } from "./SoundTrimmer";
 import { CloseIcon } from "../CloseIcon";
@@ -33,9 +34,12 @@ interface SoundboardPanelProps {
     onShareSound?: (sound: CustomSound) => void;
     // Extra controls under the sounds (e.g. importing a .meadhall sound in a call).
     footer?: React.ReactNode;
+    // In calls: sounds wait a few seconds after the last one (voice/soundboard/cooldown.ts).
+    cooldown?: SoundCooldown;
 }
 
-export function SoundboardPanel({ client, onPlay, onClose, hint = "Everyone in the call hears these.", volume, onVolumeChange, onShareSound, footer }: SoundboardPanelProps): React.ReactElement {
+export function SoundboardPanel({ client, onPlay, onClose, hint = "Everyone in the call hears these.", volume, onVolumeChange, onShareSound, footer, cooldown }: SoundboardPanelProps): React.ReactElement {
+    const cooldownSeconds = useCooldownSeconds(cooldown);
     const [custom, setCustom] = useState<CustomSound[]>(() => loadCustomSounds(client));
     const [adding, setAdding] = useState(false);
     const [file, setFile] = useState<File | null>(null);
@@ -153,12 +157,16 @@ export function SoundboardPanel({ client, onPlay, onClose, hint = "Everyone in t
                     </label>
                 ) : null}
             </header>
-            <div className="soundboard-grid">
+            <p className="soundboard-cooldown" role="status" aria-live="polite" data-testid="soundboard-cooldown">
+                {cooldownSeconds > 0 ? `Next sound in ${cooldownSeconds}s` : ""}
+            </p>
+            <div className={`soundboard-grid${cooldownSeconds > 0 ? " is-cooling" : ""}`}>
                 {BUILTIN_SOUNDS.map((sound) => (
                     <button
                         key={sound.id}
                         type="button"
                         className="soundboard-sound"
+                        disabled={cooldownSeconds > 0}
                         onClick={() => play({ kind: "builtin", id: sound.id, name: sound.name })}
                     >
                         <span className="soundboard-emoji" aria-hidden="true">
@@ -169,7 +177,7 @@ export function SoundboardPanel({ client, onPlay, onClose, hint = "Everyone in t
                 ))}
                 {custom.map((sound) => (
                     <span className="soundboard-sound-wrap" key={sound.id}>
-                        <button type="button" className="soundboard-sound is-custom" onClick={() => play({ kind: "custom", sound })} title={sound.name}>
+                        <button type="button" className="soundboard-sound is-custom" disabled={cooldownSeconds > 0} onClick={() => play({ kind: "custom", sound })} title={sound.name}>
                             <span className="soundboard-emoji" aria-hidden="true">
                                 {sound.emoji}
                             </span>
